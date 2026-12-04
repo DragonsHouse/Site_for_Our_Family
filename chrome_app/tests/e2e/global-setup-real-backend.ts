@@ -1,43 +1,29 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { assertSafeE2eDatabaseUrl, buildIsolatedBackendEnv } from './e2e-safety.ts';
 
+/**
+ * Prepares the isolated E2E database before the real-backend Playwright suite.
+ *
+ * SAFETY: this used to fall back to the DATABASE_URL in dragon-house-backend/.env and run
+ * `e2e:db:reset` against that server. It now requires an explicit E2E_DATABASE_URL, refuses non-loopback
+ * hosts, never reads any .env, and the backend guard additionally verifies the real server address, port,
+ * data directory, the disposable-database marker and that the cluster hosts no real database.
+ * Set PLAYWRIGHT_SKIP_E2E_DB_SETUP=true when the database was already prepared.
+ */
 export default async function globalSetup() {
   if (process.env.PLAYWRIGHT_SKIP_E2E_DB_SETUP === 'true') return;
   const backendDir = resolve(process.cwd(), '..', 'dragon-house-backend');
   const databaseName = process.env.E2E_DATABASE_NAME ?? 'dragon_house_e2e';
-  const sourceDatabaseUrl = process.env.DATABASE_URL ?? readBackendDatabaseUrl(backendDir);
-  const databaseUrl = process.env.E2E_DATABASE_URL ?? buildE2eDatabaseUrl(sourceDatabaseUrl, databaseName);
-  const env = {
-    ...process.env,
-    NODE_ENV: 'test',
-    E2E_TEST_MODE: 'true',
-    E2E_DATABASE_NAME: databaseName,
-    DATABASE_URL: databaseUrl,
-    FAMILY_ASSET_STORAGE_PATH: resolve(backendDir, 'data', 'family-assets-e2e'),
-    LOG_LEVEL: 'silent',
-    DISCORD_SYNC_AUTO_ENABLED: 'false',
-    DISCORD_ORCHESTRATION_ENABLED: 'false',
-    DISCORD_TOWER_SYNC_ENABLED: 'false',
-  };
+  const database = assertSafeE2eDatabaseUrl(process.env.E2E_DATABASE_URL, databaseName);
+  const env = buildIsolatedBackendEnv(process.env, {
+    databaseUrl: database.url,
+    databaseName,
+    assetStoragePath: resolve(backendDir, 'data', 'family-assets-e2e'),
+    disabledDotenvPath: resolve(backendDir, '.env.disabled-for-e2e'),
+  });
   run('npm', ['run', 'e2e:db:reset'], backendDir, env);
   run('npm', ['run', 'e2e:db:setup'], backendDir, env);
-}
-
-function readBackendDatabaseUrl(backendDir: string): string | undefined {
-  const envPath = resolve(backendDir, '.env');
-  if (!existsSync(envPath)) return undefined;
-  const match = readFileSync(envPath, 'utf8').match(/^DATABASE_URL=(.+)$/m);
-  return match?.[1]?.trim().replace(/^"|"$/g, '').replace(/^'|'$/g, '');
-}
-
-function buildE2eDatabaseUrl(databaseUrl: string | undefined, databaseName: string): string {
-  if (!databaseUrl) {
-    return `postgresql://dragon_house:dragon_house@127.0.0.1:5433/${databaseName}`;
-  }
-  const url = new URL(databaseUrl);
-  url.pathname = `/${databaseName}`;
-  return url.toString();
 }
 
 function run(command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv): void {
