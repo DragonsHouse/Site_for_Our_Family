@@ -85,6 +85,16 @@ Evidence for every checked item: `docs/audits/B1-verification-report.md` (first 
 - [x] 12.2 Final review report, commit plan and PR description: `docs/audits/B1-final-review.md`.
 - [x] 12.3 Second PostgreSQL instance stopped (own PID only); temp directory kept.
 
+## 13. Integration into local commits (owner decision, 2026-12-05)
+
+- [x] 13.1 Dependency analysis between the five proposed commits: three files mix B1 and F1/F2 (`orchestration-repository.ts`, `orchestration-service.ts`, `orchestration-concurrency.pg.test.ts`), so B1-only variants were built for commit 1; the CI E2E job depends on the E2E guard, so their compatibility fix sits in commit 4 and commits 3-4 belong to the same PR.
+- [x] 13.2 Five local commits, each verified from its own staged content before creation (typecheck, lint, PostgreSQL tests; frontend for commit 3): `4935f79`, `ed9455c`, `f67e349`, `ce48814`, `8179f52`. Secret and local-path scans of every staged diff: 0 findings. `main` unchanged, no reset, no amend, no push.
+- [x] 13.3 Final verification on HEAD with the committed scripts: backend CI mode 62 files / 465 tests, 0 skipped; frontend lint 0, tsc 0, 256 tests; real-process harness 14/14 (on a seeded database); real Playwright 21/21; Quant, Ember Gate, Accounting/Treasury sources, applied migrations and the product code of `chrome_app` unchanged between `191a441` and HEAD; no Discord activity (`discord_integration_disabled` only).
+- [x] 13.4 Owner question documents: `docs/decisions/tower-defense-questions.md` (13 + 1 technical) and `docs/decisions/multi-project-questions.md` (5).
+- [x] 13.5 New findings recorded: F11 (migration checksum depends on line endings), F12 (PostgreSQL suites race on a fresh database when run in parallel), F13 (CI E2E job vs the new guard).
+- [ ] 13.6 NOT VERIFIED: a real GitHub Actions run of commits 3-4 (psql on the runner, container address handling, `npm run test --` argument pass-through on Linux). Needs a pushed branch, which is not authorised yet.
+- [ ] 13.7 Owner approval to push and open the PR.
+
 ## Workflow follow-up
 
 - Owner approves the commit plan; commits go to feature branches via PR only. Then run real GitHub Actions (9.4) and archive this change with `openspec archive verify-safety-patch-b1`.

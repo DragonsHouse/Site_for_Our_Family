@@ -1,41 +1,55 @@
 # Dragon House — Project Status
 
-Останнє оновлення: 2026-12-05 (перевірено командами, не зі слів).
+Останнє оновлення: 2026-12-05 (усе перевірено командами; непідтверджене позначено окремо).
 
-## Середовище (перевірено)
-- Windows 11, PowerShell, Node v24.20.0, npm 11.19.0, Git 2.54.0.
-- OpenSpec 2.3.0 (`@fission-ai/openspec`), ініціалізовано в корені репозиторію з інтеграціями `claude` та `openclaw`; `openspec doctor` = ok. Slash-команди Claude Code практично не перевірялись; CLI, створення й валідація специфікацій перевірені.
-- OpenClaw 2026.11.2. Активна модель: `anthropic/claude-sonnet-5-5` (за замовчуванням, ctx 1000k, auth native через Claude CLI). Fallback: `openai/gpt-5.6-luna`. Окремого агента Dragon House не створювалось.
-- Примітка: `openclaw models status` без `--plain` двічі завершився з кодом 1 без виводу; `--plain` і `models list` працюють.
+## Середовище
+- Windows 11, PowerShell, Node v24.20.0, npm 11.19.0, Git 2.54.0. OpenSpec 2.3.0 (інтеграції `claude`, `openclaw`).
+- OpenClaw 2026.11.2; модель `anthropic/claude-sonnet-5-5`.
+- Тимчасова PostgreSQL 16.16 (EDB, SHA-256 звірено): `%TEMP%\dh-pg16-e2e`, порт 57183, лише 127.0.0.1. Тека **збережена** за рішенням власника; сервер запускається лише в тестовій сесії й зупиняється після неї; автозапуску немає.
 
 ## Git (перевірено)
-- Гілка `security/safety-patch-b1`, HEAD `191a441dbb995492c5bc480149f13598993e5d4f`. **Нічого не закомічено й не запушено.**
-- Робоче дерево: 34 змінені + 5 нових backend-файлів (3 вихідні B1 + 2 нові PG-тести) і 1 нове виправлення (`orchestration-repository.ts`, рядок `ON CONFLICT DO NOTHING`); `orchestration-repository.test.ts` і `async-router.test.ts` оновлені/доповнені.
-- Нові untracked не-код: `openspec/`, `.claude/`, `.agents/`, `skills/`, `docs/`, `AGENTS.md`.
+- Гілка `security/safety-patch-b1`, база `191a441dbb995492c5bc480149f13598993e5d4f`, `main` = база (не змінювався).
+- **Локальні коміти (5 + цей статусний), нічого не запушено:**
 
-## Поточний OpenSpec Change: `verify-safety-patch-b1` — 46/47
-- Єдине невиконане: **9.4** реальний запуск GitHub Actions (можливий лише після PR).
-- Playwright real-backend (4.5): **21/21 passed**. Повний звіт, commit plan, PR description: `docs/audits/B1-final-review.md`.
-- Інші change (планування): `document-tower-defense-discord-rules` 5/10, `harden-migration-runner-transactions` 1/7, `add-multi-project-core` 0/12.
-- Другий PostgreSQL зупинено (власний PID), `%TEMP%\dh-pg16-e2e` збережено за рішенням власника; автозапуску немає.
+| SHA | Коміт |
+|---|---|
+| `4935f79` | fix(discord,tower,http): Safety Patch B1 reliability |
+| `ed9455c` | feat(discord): unresolved actions, F1/F2 |
+| `f67e349` | security(e2e): isolate destructive E2E commands |
+| `ce48814` | ci: require PostgreSQL tests; E2E job compatible with the guard |
+| `8179f52` | docs: OpenSpec, documentation, owner questions |
 
-## Блокери та рішення потрібні від власника
-1. Фінальне рев'ю B1 і дозвіл на коміт (діє NO COMMIT).
-2. Задача 4.5: дозвіл перебудувати розширення в окрему теку (поточний `.output` не вказує на ізольований backend).
-3. Дозвіл змінити CI: PG-інтеграційні тести в CI не виконуються (F3).
-4. Модель мультипроєктності (у схемі немає поняття ігрового проєкту).
+- Робоче дерево було чистим після всіх перевірок. NO PUSH / NO MERGE / NO DEPLOY.
 
-## Безпековий ризик (потребує уваги)
-- `src/config/env.ts` автозавантажує `.env` з реальним `DATABASE_URL` та токеном Discord; `chrome_app` E2E `global-setup` без `E2E_DATABASE_URL` робить `e2e:db:reset` на сервері з `.env`. Правила безпечного запуску — `AGENTS.md`, `docs/verification/`.
+## Результати перевірок на HEAD `8179f52`
+| Перевірка | Результат |
+|---|---|
+| Backend typecheck / lint | 0 / 0 |
+| Backend, CI-режим, PostgreSQL 16.16, `REQUIRE_POSTGRES_TESTS=true` | 62 файли, **465 passed, 0 skipped**, `assert-no-skipped-tests` OK |
+| Frontend lint / tsc / тести | 0 / 0 / 244 + 7 + 5 = 256 passed |
+| Процес-E2E (реальний backend, збій БД, fatal) | 14/14 (на засіяній БД) |
+| **Playwright real-backend** | **21 passed, 0 failed, 0 flaky** (3,4 хв), ізольована збірка, `.output` не змінено |
+| `openspec validate` | усі 4 change валідні |
+| Секрети й локальні дані у 5 комітах | 0 знахідок (токени, ключі, URL з паролем, значення `.env`, абсолютні шляхи) |
+| Quant RP Helper, Ember Gate, `chrome_app/lib` + `entrypoints`, Accounting/Treasury, застосовані міграції | **0 змінених файлів** між базою і HEAD (з `chrome_app` змінено 6 файлів інструментів E2E) |
+| Реальний Discord | жодної активності: єдина подія `discord_integration_disabled`, токенів у тестовому конфігу немає |
 
-## Документи
-`AGENTS.md`, `docs/PROJECT_VISION.md`, `docs/ARCHITECTURE.md`, `docs/MODULE_MATRIX.md`, `docs/ROADMAP.md`, `docs/DECISIONS.md`, `docs/RESEARCH.md`, `docs/audits/B1-verification-report.md`, `docs/verification/`.
+**Не перевірено:** реальний GitHub Actions (потребує push): `psql` на runner, адреса контейнера в guard-і, передача аргументів `npm run test --` на Linux. Не заявляється, що CI пройшов.
+
+## OpenSpec
+- `verify-safety-patch-b1`: виконано всі задачі, крім 9.4 (реальний Actions) та 13.6–13.7 (реальний Actions, погодження push/PR).
+- Планувальні change (без реалізації): `document-tower-defense-discord-rules`, `harden-migration-runner-transactions` (F8), `add-multi-project-core`.
+
+## Питання до власника
+- Вишки: `docs/decisions/tower-defense-questions.md` (13 + 1 технічне, де «що зараз / рекомендація / альтернативи / що зміниться»).
+- Мультипроєктність: `docs/decisions/multi-project-questions.md` (5).
+- Інші: дозвіл на push і PR; підхід до F8; чи розбивати PR (рекомендація: один PR, коміти 3 і 4 разом).
+
+## Нові знахідки цієї фази
+F11 (checksum міграцій залежить від CRLF/LF), F12 (PG-набори гоняться на свіжій БД у паралельному режимі; CI обходить `singleFork`), F13 (CI-job `real_backend_e2e` ламався б від guard-а; виправлено в `ce48814`). Деталі: `docs/audits/B1-verification-report.md`.
+
+## Наступний рекомендований етап
+Після вашого погодження: push гілки й відкриття одного PR (запустить реальний GitHub Actions), тоді відповіді на питання по вишках і мультипроєктності, і лише потім B2 (безпечні запрошення, права, захист owner). F8 — окремий change за вашим дозволом.
 
 ## Автоматичне звітування
-Не налаштовано. Робота йде лише всередині активної сесії; між сесіями я нічого не виконую. Контрольні точки — цей файл і `openspec list`.
-
-## Наступні кроки
-1. Рішення власника щодо B1 і пунктів вище.
-2. Після погодження: коміт B1 у feature-гілку → PR, потім H1 (CI + безпека конфігів).
-3. Дослідження для B2/B3 (лише специфікації, без реалізації).
-4. Розслідування F8 (міграційний раннер) і F1/F2 як окремі OpenSpec changes.
+Не налаштовано; між сесіями я нічого не виконую.
