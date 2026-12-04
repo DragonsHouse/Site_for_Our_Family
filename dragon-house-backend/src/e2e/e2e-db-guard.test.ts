@@ -61,6 +61,23 @@ describe('evaluateE2eIsolation', () => {
     expect(violations.join(' ')).toContain('actual server address');
   });
 
+  it('accepts a private service-container address only inside GitHub Actions', () => {
+    const facts = goodFacts({ serverAddress: '172.18.0.2' });
+
+    const ci = evaluateE2eIsolation(input({ facts, env: { E2E_DATABASE_URL: url, GITHUB_ACTIONS: 'true' } }));
+    const local = evaluateE2eIsolation(input({ facts }));
+
+    expect(ci.filter((violation) => violation.includes('server address'))).toEqual([]);
+    expect(local.join(' ')).toContain('actual server address');
+  });
+
+  it('still refuses a public server address inside GitHub Actions', () => {
+    const violations = evaluateE2eIsolation(
+      input({ facts: goodFacts({ serverAddress: '203.0.113.7' }), env: { E2E_DATABASE_URL: url, GITHUB_ACTIONS: 'true' } }),
+    );
+    expect(violations.join(' ')).toContain('actual server address');
+  });
+
   it('refuses when the actual server port differs from the URL port', () => {
     const violations = evaluateE2eIsolation(input({ facts: goodFacts({ serverPort: 5433 }) }));
     expect(violations.join(' ')).toContain('does not match the URL port');

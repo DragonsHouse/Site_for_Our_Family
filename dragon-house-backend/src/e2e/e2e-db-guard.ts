@@ -21,7 +21,7 @@ export type E2eServerFacts = {
 
 export type E2eIsolationInput = {
   config: Pick<AppConfig, 'databaseUrl' | 'e2eDatabaseName'>;
-  env: { E2E_DATABASE_URL?: string; E2E_EXPECTED_DATA_DIR?: string };
+  env: { E2E_DATABASE_URL?: string; E2E_EXPECTED_DATA_DIR?: string; GITHUB_ACTIONS?: string };
   facts?: E2eServerFacts;
 };
 
@@ -71,7 +71,10 @@ export function evaluateE2eIsolation(input: E2eIsolationInput): string[] {
   if (facts.currentDatabase !== config.e2eDatabaseName || !facts.currentDatabase.includes('e2e')) {
     violations.push(`connected to "${facts.currentDatabase}", not the configured E2E database`);
   }
-  if (!facts.serverAddress || !LOOPBACK_HOSTS.has(facts.serverAddress)) {
+  // A GitHub Actions service container reports its own private address instead of 127.0.0.1. That runner is
+  // ephemeral and hosts only the service container, so a private address is accepted there and nowhere else.
+  const privateAddressInCi = env.GITHUB_ACTIONS === 'true' && isPrivateIpv4(facts.serverAddress);
+  if (!facts.serverAddress || (!LOOPBACK_HOSTS.has(facts.serverAddress) && !privateAddressInCi)) {
     violations.push(`actual server address "${facts.serverAddress ?? 'unknown'}" is not loopback`);
   }
   const expectedPort = url ? Number(url.port || '5432') : null;
@@ -142,6 +145,15 @@ export async function assertConnectedE2eDatabase(
 
 function refusal(violations: string[]): Error {
   return new Error(`E2E database command refused (reset/seed forbidden):\n - ${violations.join('\n - ')}`);
+}
+
+function isPrivateIpv4(address: string | null): boolean {
+  if (!address) return false;
+  const match = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/u.exec(address);
+  if (!match) return false;
+  const first = Number(match[1]);
+  const second = Number(match[2]);
+  return first === 10 || (first === 172 && second >= 16 && second <= 31) || (first === 192 && second === 168);
 }
 
 function normalizePath(value: string): string {
