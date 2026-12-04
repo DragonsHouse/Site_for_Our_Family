@@ -1,4 +1,5 @@
-import express, { Router, type Response } from 'express';
+import express, { type Router, type Response } from 'express';
+import { createAsyncRouter } from '../http/async-router.js';
 import type { FamilyAuthService } from '../auth/auth-service.js';
 import type { AppConfig } from '../config/env.js';
 import { FamilyAssetError, FamilyAssetService } from '../assets/family-asset-service.js';
@@ -9,7 +10,7 @@ export function createFamilyAssetsRouter(
   authService: FamilyAuthService | null,
   service: FamilyAssetService | null,
 ): Router {
-  const router = Router();
+  const router = createAsyncRouter();
   router.use('/family/assets', requireFamilyAuthContext(config, authService));
   router.get('/family/assets/slots/:slot', async (req, res) => {
     if (!service) return unavailable(res);

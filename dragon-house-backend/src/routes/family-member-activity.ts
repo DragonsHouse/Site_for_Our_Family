@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import type { Router } from 'express';
+import { createAsyncRouter } from '../http/async-router.js';
 import { z } from 'zod';
 import type { FamilyAuthService } from '../auth/auth-service.js';
 import type { AppConfig } from '../config/env.js';
@@ -25,7 +26,7 @@ export function createFamilyMemberActivityRouter(
   authService: FamilyAuthService | null,
   memberActivityService: MemberActivityService | null,
 ): Router {
-  const router = Router();
+  const router = createAsyncRouter();
   const requireAuth = requireFamilyAuthContext(config, authService);
   router.use('/family/members/:memberId/activity', requireAuth);
   router.use('/family/members/:memberId/report', requireAuth);

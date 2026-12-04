@@ -304,6 +304,7 @@ export class MemoryTowerDefenseRepository implements TowerDefenseRepository {
         lastDiscordMessageAt: signal.messageEditedAt ?? signal.messageCreatedAt,
       };
       if (existing) {
+        if (!shouldApplyExternalTowerSignal(existing, signal)) continue;
         Object.assign(existing, {
           tower,
           title: `Оборона ${signal.towerName}`,
@@ -356,6 +357,11 @@ export class MemoryTowerDefenseRepository implements TowerDefenseRepository {
           attendance: [],
         });
       }
+      const signalTimestamp = signal.messageEditedAt ?? signal.messageCreatedAt;
+      const cooldownSourceTimestamp = String(tower.cooldownState?.metadata.lastDiscordMessageAt ?? '');
+      if (tower.cooldownState?.source === 'hub' || (cooldownSourceTimestamp && Date.parse(signalTimestamp) < Date.parse(cooldownSourceTimestamp))) {
+        continue;
+      }
       const cooldownAt = signal.cooldownAt ? Date.parse(signal.cooldownAt) : NaN;
       const cooldownStatus = !signal.cooldownAt || signal.cooldownNeedsUpdate
         ? 'missing'
@@ -381,12 +387,38 @@ export class MemoryTowerDefenseRepository implements TowerDefenseRepository {
       if (cooldownStatus === 'current') {
         tower.metadata = { ...tower.metadata, missingConditionKey: null, kdReminderResolvedAt: input.now };
       }
+      tower.cooldownState = {
+        towerId: tower.id,
+        cooldownAt: signal.cooldownAt,
+        cooldownStatus,
+        source: 'discord',
+        sourceChannelId: signal.channelId,
+        sourceMessageId: signal.externalId,
+        sourceAuthorId: signal.authorId,
+        missingConditionKey: cooldownStatus === 'current' ? null : conditionKey,
+        lastKdReminderAt: typeof existingReminderAt === 'string' ? existingReminderAt : null,
+        lastKdReminderReason: typeof tower.metadata.lastKdReminderReason === 'string' ? tower.metadata.lastKdReminderReason : null,
+        lastKdReminderResult: tower.metadata.lastKdReminderResult === 'sent' || tower.metadata.lastKdReminderResult === 'failed' || tower.metadata.lastKdReminderResult === 'skipped'
+          ? tower.metadata.lastKdReminderResult
+          : null,
+        lastKdReminderError: typeof tower.metadata.lastKdReminderError === 'string' ? tower.metadata.lastKdReminderError : null,
+        reminderCycleResolvedAt: cooldownStatus === 'current' ? input.now : null,
+        metadata: { lastDiscordMessageAt: signalTimestamp },
+        updatedAt: input.now,
+      };
     }
     let closedStaleCount = 0;
     if (input.closeStale) {
       const activeExternalIds = new Set(input.signals.map((signal) => `tower:${signal.towerNumber}`));
+      const newestSnapshotSignalAt = input.signals
+        .map((signal) => Date.parse(signal.messageEditedAt ?? signal.messageCreatedAt))
+        .filter(Number.isFinite)
+        .reduce((newest, timestamp) => Math.max(newest, timestamp), Number.NEGATIVE_INFINITY);
       for (const defense of this.defenses) {
         if (defense.externalSource !== 'discord_tower_guard' || !['scheduled', 'gathering', 'active'].includes(defense.status)) continue;
+        if (defense.discord.syncedAt && Date.parse(defense.updatedAt) > Date.parse(defense.discord.syncedAt)) continue;
+        const lastDiscordSignalAt = Date.parse(String(defense.metadata.lastDiscordMessageAt ?? defense.startsAt));
+        if (Number.isFinite(newestSnapshotSignalAt) && Number.isFinite(lastDiscordSignalAt) && lastDiscordSignalAt > newestSnapshotSignalAt) continue;
         if (activeExternalIds.has(defense.externalId ?? '')) continue;
         defense.status = 'cancelled';
         defense.result = 'cancelled';
@@ -456,4 +488,14 @@ export class MemoryTowerDefenseRepository implements TowerDefenseRepository {
         .some((value) => value.toLowerCase().includes(search));
     });
   }
+}
+
+function shouldApplyExternalTowerSignal(defense: TowerDefenseRecord, signal: TowerGuardImportSignal): boolean {
+  if (defense.status === 'completed' || defense.status === 'cancelled') return false;
+  const incomingAt = Date.parse(signal.messageEditedAt ?? signal.messageCreatedAt);
+  const currentSignalAt = Date.parse(String(defense.metadata.lastDiscordMessageAt ?? ''));
+  if (Number.isFinite(currentSignalAt) && Number.isFinite(incomingAt) && incomingAt < currentSignalAt) return false;
+  const lastSyncAt = defense.discord.syncedAt ? Date.parse(defense.discord.syncedAt) : Number.NaN;
+  const lastChangeAt = Date.parse(defense.updatedAt);
+  return !Number.isFinite(lastSyncAt) || !Number.isFinite(lastChangeAt) || lastChangeAt <= lastSyncAt;
 }

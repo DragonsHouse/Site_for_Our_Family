@@ -106,6 +106,7 @@ import type { FamilyAssetRepository } from './assets/family-asset-repository.js'
 import type { AssetStorageProvider } from './assets/asset-storage-provider.js';
 import { FilesystemAssetStorageProvider } from './assets/filesystem-asset-storage-provider.js';
 import { FamilyAssetService } from './assets/family-asset-service.js';
+import { createHttpErrorHandler } from './http/async-router.js';
 
 export type AppDependencies = {
   discordService?: DiscordService;
@@ -156,6 +157,7 @@ export type AppDependencies = {
 
 export function createApp(config: AppConfig, dependencies: AppDependencies = {}) {
   const app = express();
+  const logger = createLogger(config);
   const discordService = dependencies.discordService ?? new DiscordService(config);
   const pgPool = dependencies.pgPool !== undefined ? dependencies.pgPool : createPgPool(config);
   const familyAssetRepository = dependencies.familyAssetRepository !== undefined ? dependencies.familyAssetRepository : pgPool ? new PgFamilyAssetRepository(pgPool) : null;
@@ -385,6 +387,7 @@ export function createApp(config: AppConfig, dependencies: AppDependencies = {})
   app.use('/api', createDiscordAccountLinkRouter(config, accountLinks, accountLinkOAuthService, authService));
   app.use('/api', createDiscordSyncRouter(config, authService, memberSyncDryRunService, memberSyncApplyService, discordSyncEngineService));
 
+  app.use(createHttpErrorHandler(logger));
   app.use((_request, response) => {
     response.status(404).json({ error: 'not_found' });
   });

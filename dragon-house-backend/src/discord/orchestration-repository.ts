@@ -13,6 +13,7 @@ export interface DiscordOrchestrationRepository {
   saveMessage(input: SaveDiscordMessageInput): Promise<DiscordMessageRecord>;
   updateMessageMetadata(input: UpdateDiscordMessageMetadataInput): Promise<DiscordMessageRecord | null>;
   findActionByIdempotencyKey(idempotencyKey: string): Promise<DiscordActionRecord | null>;
+  claimAction(input: SaveDiscordActionInput): Promise<boolean>;
   saveAction(input: SaveDiscordActionInput): Promise<DiscordActionRecord>;
 }
 
@@ -64,6 +65,12 @@ export class InMemoryDiscordOrchestrationRepository implements DiscordOrchestrat
 
   async findActionByIdempotencyKey(idempotencyKey: string): Promise<DiscordActionRecord | null> {
     return this.actions.get(idempotencyKey) ?? null;
+  }
+
+  async claimAction(input: SaveDiscordActionInput): Promise<boolean> {
+    if (this.actions.has(input.idempotencyKey)) return false;
+    await this.saveAction(input);
+    return true;
   }
 
   async saveAction(input: SaveDiscordActionInput): Promise<DiscordActionRecord> {
@@ -162,6 +169,32 @@ export class PgDiscordOrchestrationRepository implements DiscordOrchestrationRep
       [idempotencyKey],
     );
     return result.rows[0] ? mapAction(result.rows[0]) : null;
+  }
+
+  async claimAction(input: SaveDiscordActionInput): Promise<boolean> {
+    const result = await this.pool.query(
+      `insert into discord_orchestration_actions
+        (interaction_id, idempotency_key, guild_id, channel_id, message_id, discord_user_id, family_member_id, action, source_module, source_id, status, error_code, metadata)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb)
+       on conflict do nothing
+       returning idempotency_key`,
+      [
+        input.interactionId ?? null,
+        input.idempotencyKey,
+        input.guildId,
+        input.channelId ?? null,
+        input.messageId ?? null,
+        input.discordUserId,
+        input.familyMemberId ?? null,
+        input.action,
+        input.sourceModule ?? null,
+        input.sourceId ?? null,
+        input.status,
+        input.errorCode ?? null,
+        JSON.stringify(input.metadata ?? {}),
+      ],
+    );
+    return result.rows.length > 0;
   }
 
   async saveAction(input: SaveDiscordActionInput): Promise<DiscordActionRecord> {

@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import type { Router } from 'express';
+import { createAsyncRouter } from '../http/async-router.js';
 import { z } from 'zod';
 import { authOutcomeBody, discordLoginOutcomeCode } from '../auth/auth-outcomes.js';
 import type { AppConfig } from '../config/env.js';
@@ -17,7 +18,7 @@ const CompleteSchema = z.object({
 });
 
 export function createDiscordAuthRouter(config: AppConfig, oauthLoginService: DiscordOAuthLoginService | null): Router {
-  const router = Router();
+  const router = createAsyncRouter();
   const logger = createLogger(config);
   const startLimit = createAnonymousRateLimit({
     name: 'discord_oauth_start',

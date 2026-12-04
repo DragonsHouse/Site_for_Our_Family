@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import type { Router } from 'express';
+import { createAsyncRouter } from '../http/async-router.js';
 import { z } from 'zod';
 import type { AppConfig } from '../config/env.js';
 import type { FamilyAuthService } from '../auth/auth-service.js';
@@ -39,7 +40,7 @@ export function createDiscordSyncRouter(
   applyService: DiscordMemberSyncApplyService | null = null,
   syncEngineService: DiscordSyncEngineService | null = null,
 ): Router {
-  const router = Router();
+  const router = createAsyncRouter();
   const requireAuth = requireFamilyAuthContext(config, authService);
   const logger = createLogger(config);
   const dryRunLimit = createAuthenticatedRateLimit({

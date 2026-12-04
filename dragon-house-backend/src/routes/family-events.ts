@@ -1,5 +1,6 @@
 import { stringQuery } from '../http/query-params.js';
-import { Router } from 'express';
+import type { Router } from 'express';
+import { createAsyncRouter } from '../http/async-router.js';
 import { z } from 'zod';
 import { ACHIEVEMENT_ERROR_MESSAGES, AchievementError } from '../achievements/achievement-errors.js';
 import type { AchievementService } from '../achievements/achievement-service.js';
@@ -97,7 +98,7 @@ export function createFamilyEventsRouter(
   achievementService: AchievementService | null = null,
   discordOrchestrationService: DiscordOrchestrationService | null = null,
 ): Router {
-  const router = Router();
+  const router = createAsyncRouter();
   const requireAuth = requireFamilyAuthContext(config, authService);
   router.use('/family/events', requireAuth);
 

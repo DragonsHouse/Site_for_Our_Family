@@ -1,4 +1,4 @@
-﻿import type { AppConfig } from '../config/env.js';
+import type { AppConfig } from '../config/env.js';
 import type { FamilyEventService } from '../family-events/family-event-service.js';
 import type { FamilyQuestDto, FamilyQuestService } from '../quests/quest-service.js';
 import type { TowerDefenseResponseStatus } from '../tower-defense/tower-defense-models.js';
@@ -58,18 +58,7 @@ export class DiscordOrchestrationService {
     const parsed = parseCustomId(request.customId);
     const idempotencyKey = request.idempotencyKey ?? request.interactionId;
     const sourceModule = sourceModuleFor(parsed.module);
-    const existingAction = await this.repository.findActionByIdempotencyKey(idempotencyKey);
-    if (existingAction?.status === 'succeeded') {
-      return {
-        ok: true,
-        ephemeral: true,
-        content: 'Цю дію вже оброблено в Hub.',
-        action: parsed.action,
-        sourceModule,
-        sourceId: parsed.sourceId,
-      };
-    }
-    await this.repository.saveAction({
+    const claimed = await this.repository.claimAction({
       interactionId: request.interactionId,
       idempotencyKey,
       guildId: request.guildId,
@@ -82,6 +71,28 @@ export class DiscordOrchestrationService {
       status: 'received',
       metadata: { customId: request.customId },
     });
+    if (!claimed) {
+      const existingAction = await this.repository.findActionByIdempotencyKey(idempotencyKey);
+      if (existingAction?.status === 'succeeded') {
+        return {
+          ok: true,
+          ephemeral: true,
+          content: 'Цю дію вже оброблено в Hub.',
+          action: parsed.action,
+          sourceModule,
+          sourceId: parsed.sourceId,
+        };
+      }
+      return {
+        ok: false,
+        ephemeral: true,
+        content: 'Ця дія вже обробляється або завершилася помилкою. Щоб повторити, скористайтеся новою взаємодією в Discord.',
+        action: parsed.action,
+        sourceModule,
+        sourceId: parsed.sourceId,
+        code: existingAction?.status === 'received' ? 'DISCORD_ACTION_IN_PROGRESS' : 'DISCORD_ACTION_ALREADY_ATTEMPTED',
+      };
+    }
 
     try {
       this.assertGuildAndChannel(request.guildId, request.channelId ?? null);

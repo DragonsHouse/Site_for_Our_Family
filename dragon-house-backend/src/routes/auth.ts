@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import type { Router } from 'express';
+import { createAsyncRouter } from '../http/async-router.js';
 import { z } from 'zod';
 import { FamilyAuthError, authErrorMessage } from '../auth/auth-errors.js';
 import { familyAuthOutcomeCode, sendAuthOutcome } from '../auth/auth-outcomes.js';
@@ -37,7 +38,7 @@ const BirthdaySelfServiceSchema = z.object({
 });
 
 export function createAuthRouter(config: AppConfig, authService: FamilyAuthService | null): Router {
-  const router = Router();
+  const router = createAsyncRouter();
 
   router.use((_request, response, next) => {
     response.setHeader('Cache-Control', 'no-store');
