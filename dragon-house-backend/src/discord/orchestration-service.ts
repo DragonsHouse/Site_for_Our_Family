@@ -1,4 +1,4 @@
-import type { AppConfig } from '../config/env.js';
+﻿import type { AppConfig } from '../config/env.js';
 import type { FamilyEventService } from '../family-events/family-event-service.js';
 import type { FamilyQuestDto, FamilyQuestService } from '../quests/quest-service.js';
 import type { TowerDefenseResponseStatus } from '../tower-defense/tower-defense-models.js';
@@ -20,7 +20,17 @@ import type {
   DiscordOrchestrationSourceModule,
   DiscordProjectionSyncState,
 } from './orchestration-models.js';
-import type { DiscordOrchestrationRepository } from './orchestration-repository.js';
+import {
+  DISCORD_ACTION_OUTCOME_UNKNOWN,
+  type DiscordOrchestrationRepository,
+  type ResolveUnresolvedActionInput,
+} from './orchestration-repository.js';
+import type { DiscordActionRecord, SaveDiscordActionInput } from './orchestration-models.js';
+import { createLogger, type AppLogger } from '../logging/logger.js';
+
+/** A claimed action that has not recorded an outcome for this long is treated as outcome-unknown. */
+export const UNRESOLVED_ACTION_THRESHOLD_SECONDS = 300;
+const OUTCOME_RECORD_ATTEMPTS = 3;
 
 type ParsedCustomId = {
   module: 'q' | 't' | 'e';
@@ -52,7 +62,11 @@ export class DiscordOrchestrationService {
     private readonly questService: FamilyQuestService | null,
     private readonly towerDefenseService: TowerDefenseService | null,
     private readonly familyEventService: FamilyEventService | null,
-  ) {}
+  ) {
+    this.logger = createLogger(config);
+  }
+
+  private readonly logger: AppLogger;
 
   async handleInteraction(request: DiscordInteractionRequest, now = new Date()): Promise<DiscordInteractionResponse> {
     const parsed = parseCustomId(request.customId);
@@ -73,6 +87,18 @@ export class DiscordOrchestrationService {
     });
     if (!claimed) {
       const existingAction = await this.repository.findActionByIdempotencyKey(idempotencyKey);
+      if (existingAction && (await this.isOutcomeUnknown(existingAction, now))) {
+        // The earlier attempt may or may not have executed. Never re-run it automatically.
+        return {
+          ok: false,
+          ephemeral: true,
+          content: '⚠️ Результат попередньої спроби цієї дії невідомий. Повторно її не виконано. Зверніться до старших драконів для перевірки.',
+          action: parsed.action,
+          sourceModule,
+          sourceId: parsed.sourceId,
+          code: DISCORD_ACTION_OUTCOME_UNKNOWN,
+        };
+      }
       if (existingAction?.status === 'succeeded') {
         return {
           ok: true,
@@ -98,8 +124,9 @@ export class DiscordOrchestrationService {
       this.assertGuildAndChannel(request.guildId, request.channelId ?? null);
       const identity = await this.identityResolver.resolve(request.discordUserId);
       const response = await this.dispatch(parsed, identity.auth, now, request);
-      const projection = response.ok ? await this.requestProjectionUpdate(sourceModule, parsed.sourceId, identity.auth) : null;
-      await this.repository.saveAction({
+      // From here on the action has executed: nothing below may record it as failed.
+      const projection = response.ok ? await this.requestProjectionSafely(sourceModule, parsed.sourceId, identity.auth) : null;
+      await this.recordExecutedAction({
         interactionId: request.interactionId,
         idempotencyKey,
         guildId: request.guildId,
@@ -119,7 +146,7 @@ export class DiscordOrchestrationService {
       return response;
     } catch (error) {
       const friendly = friendlyDiscordError(error);
-      await this.repository.saveAction({
+      await this.recordFailedAction({
         interactionId: request.interactionId,
         idempotencyKey,
         guildId: request.guildId,
@@ -134,6 +161,76 @@ export class DiscordOrchestrationService {
         metadata: { customId: request.customId },
       });
       return { ok: false, ephemeral: true, content: friendly.content, action: parsed.action, sourceModule, sourceId: parsed.sourceId, code: friendly.code };
+    }
+  }
+
+  /** Actions that claimed an idempotency key but never recorded an outcome. For operator review only. */
+  async listUnresolvedActions(olderThanSeconds = UNRESOLVED_ACTION_THRESHOLD_SECONDS): Promise<DiscordActionRecord[]> {
+    return this.repository.listUnresolvedActions(olderThanSeconds);
+  }
+
+  /** Manual settlement of an unresolved action. Records the operator's verdict; it never executes the action again. */
+  async resolveUnresolvedAction(input: ResolveUnresolvedActionInput): Promise<DiscordActionRecord | null> {
+    if (!input.note.trim() || !input.resolvedBy.trim()) throw new Error('A resolver and a note are required.');
+    return this.repository.resolveUnresolvedAction(input);
+  }
+
+  private async isOutcomeUnknown(action: DiscordActionRecord, now: Date): Promise<boolean> {
+    if (action.status !== 'received') return false;
+    const stale = now.getTime() - Date.parse(action.updatedAt) > UNRESOLVED_ACTION_THRESHOLD_SECONDS * 1000;
+    if (action.errorCode !== DISCORD_ACTION_OUTCOME_UNKNOWN && !stale) return false;
+    if (action.errorCode !== DISCORD_ACTION_OUTCOME_UNKNOWN) {
+      const flagged = await this.repository.markActionOutcomeUnknown(action.idempotencyKey).catch(() => false);
+      if (flagged) {
+        this.logger.warn('discord_action_outcome_unknown', { idempotencyKey: action.idempotencyKey, action: action.action });
+      }
+    }
+    return true;
+  }
+
+  private async requestProjectionSafely(
+    sourceModule: DiscordOrchestrationSourceModule,
+    sourceId: string,
+    auth: FamilyAuthContext,
+  ): Promise<DiscordPublishReadModel> {
+    try {
+      return await this.requestProjectionUpdate(sourceModule, sourceId, auth);
+    } catch (error) {
+      this.logger.warn('discord_projection_update_failed_after_action', {
+        sourceModule,
+        errorType: error instanceof Error ? error.name : 'UnknownError',
+      });
+      return { ...emptyPublishState(sourceModule, sourceId, labelFor(sourceModule)), state: 'sync_error' };
+    }
+  }
+
+  /** Records a success with a few retries. If it still cannot be stored the row stays 'received' and is flagged for review. */
+  private async recordExecutedAction(input: SaveDiscordActionInput): Promise<void> {
+    for (let attempt = 1; attempt <= OUTCOME_RECORD_ATTEMPTS; attempt += 1) {
+      try {
+        await this.repository.saveAction(input);
+        return;
+      } catch (error) {
+        this.logger.warn('discord_action_outcome_record_failed', {
+          idempotencyKey: input.idempotencyKey,
+          attempt,
+          errorType: error instanceof Error ? error.name : 'UnknownError',
+        });
+        if (attempt < OUTCOME_RECORD_ATTEMPTS) await new Promise((resolve) => setTimeout(resolve, 25 * attempt));
+      }
+    }
+    this.logger.error('discord_action_outcome_unrecorded', { idempotencyKey: input.idempotencyKey, action: input.action });
+    await this.repository.markActionOutcomeUnknown(input.idempotencyKey).catch(() => false);
+  }
+
+  private async recordFailedAction(input: SaveDiscordActionInput): Promise<void> {
+    try {
+      await this.repository.saveAction(input);
+    } catch (error) {
+      this.logger.error('discord_action_failure_record_failed', {
+        idempotencyKey: input.idempotencyKey,
+        errorType: error instanceof Error ? error.name : 'UnknownError',
+      });
     }
   }
 

@@ -152,6 +152,118 @@ describePg('Discord action claim on real PostgreSQL', () => {
     expect((await rowsFor(key))[0]?.status).toBe('received');
   });
 
+  it('never records an executed action as failed when its outcome cannot be stored (F2)', async () => {
+    const key = `${runId}-outcome-unrecorded`;
+    class UnrecordableRepository extends PgDiscordOrchestrationRepository {
+      override async saveAction(input: SaveDiscordActionInput) {
+        if (input.status === 'succeeded') throw new Error('database unavailable');
+        return super.saveAction(input);
+      }
+    }
+    const { service, joinQuest } = buildService(new UnrecordableRepository(pool));
+
+    const response = await service.handleInteraction(interaction(key));
+
+    expect(response.ok).toBe(true);
+    expect(joinQuest).toHaveBeenCalledTimes(1);
+    const row = (await rowsFor(key))[0];
+    expect(row?.status).toBe('received');
+    expect(row?.error_code).toBe('DISCORD_ACTION_OUTCOME_UNKNOWN');
+  });
+
+  it('recovers from a transient failure while recording the outcome', async () => {
+    const key = `${runId}-outcome-transient`;
+    let failures = 2;
+    class TransientRepository extends PgDiscordOrchestrationRepository {
+      override async saveAction(input: SaveDiscordActionInput) {
+        if (input.status === 'succeeded' && failures > 0) {
+          failures -= 1;
+          throw new Error('transient');
+        }
+        return super.saveAction(input);
+      }
+    }
+    const { service, joinQuest } = buildService(new TransientRepository(pool));
+
+    const response = await service.handleInteraction(interaction(key));
+
+    expect(response.ok).toBe(true);
+    expect(joinQuest).toHaveBeenCalledTimes(1);
+    expect((await rowsFor(key))[0]?.status).toBe('succeeded');
+  });
+
+  it('detects stale received actions, never re-runs them, and allows safe manual resolution (F1)', async () => {
+    const key = `${runId}-stale`;
+    await repository.claimAction(claimInput(key));
+    await pool.query(
+      `update discord_orchestration_actions set updated_at = now() - interval '10 minutes' where idempotency_key = $1`,
+      [key],
+    );
+    const { service, joinQuest } = buildService(repository);
+
+    const listed = await service.listUnresolvedActions(300);
+    expect(listed.map((action) => action.idempotencyKey)).toContain(key);
+
+    const retry = await service.handleInteraction(interaction(key));
+    expect(retry.ok).toBe(false);
+    expect(retry.code).toBe('DISCORD_ACTION_OUTCOME_UNKNOWN');
+    expect(joinQuest).not.toHaveBeenCalled();
+    const flagged = await pool.query<{ status: string; error_code: string | null; metadata: { reviewRequired?: boolean } }>(
+      'select status, error_code, metadata from discord_orchestration_actions where idempotency_key = $1',
+      [key],
+    );
+    expect(flagged.rows[0]).toMatchObject({ status: 'received', error_code: 'DISCORD_ACTION_OUTCOME_UNKNOWN' });
+    expect(flagged.rows[0]?.metadata.reviewRequired).toBe(true);
+
+    await expect(
+      service.resolveUnresolvedAction({ idempotencyKey: key, resolution: 'succeeded', resolvedBy: 'owner-1', note: ' ' }),
+    ).rejects.toThrow();
+    const resolved = await service.resolveUnresolvedAction({
+      idempotencyKey: key,
+      resolution: 'succeeded',
+      resolvedBy: 'owner-1',
+      note: 'verified in Hub: member is a participant',
+    });
+    expect(resolved?.status).toBe('succeeded');
+    expect((resolved?.metadata.manualResolution as { resolvedBy?: string }).resolvedBy).toBe('owner-1');
+    await expect(
+      service.resolveUnresolvedAction({ idempotencyKey: key, resolution: 'failed', resolvedBy: 'owner-1', note: 'again' }),
+    ).resolves.toBeNull();
+
+    const after = await service.handleInteraction(interaction(key));
+    expect(after.ok).toBe(true);
+    expect(joinQuest).not.toHaveBeenCalled();
+  });
+
+  it('does not flag or list a fresh in-flight action', async () => {
+    const key = `${runId}-fresh-inflight`;
+    await repository.claimAction(claimInput(key));
+    const { service } = buildService(repository);
+
+    const listed = await service.listUnresolvedActions(300);
+    const response = await service.handleInteraction(interaction(key));
+
+    expect(listed.map((action) => action.idempotencyKey)).not.toContain(key);
+    expect(response.code).toBe('DISCORD_ACTION_IN_PROGRESS');
+    expect((await rowsFor(key))[0]?.error_code).toBeNull();
+  });
+
+  it('never lets manual resolution override an already settled action', async () => {
+    const key = `${runId}-settled`;
+    const { service } = buildService(repository);
+    await service.handleInteraction(interaction(key));
+
+    const result = await service.resolveUnresolvedAction({
+      idempotencyKey: key,
+      resolution: 'failed',
+      resolvedBy: 'owner-1',
+      note: 'should not apply',
+    });
+
+    expect(result).toBeNull();
+    expect((await rowsFor(key))[0]?.status).toBe('succeeded');
+  });
+
   it('treats both unique keys (idempotency_key and interaction_id) as one claim', async () => {
     const key = `${runId}-dual-a`;
 
