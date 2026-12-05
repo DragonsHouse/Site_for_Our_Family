@@ -62,7 +62,7 @@ export interface TowerDefenseRepository {
     closeStale: boolean;
     kdReminderIntervalSeconds: number;
     now: string;
-  }): Promise<{ processedCount: number; closedStaleCount: number; kdReminderCandidates: TowerKdReminderCandidate[] }>;
+  }): Promise<{ processedCount: number; closedStaleCount: number; kdReminderCandidates: TowerKdReminderCandidate[]; nonAttackSignalCount: number }>;
   listKdReminderCandidates?(input: { now: string; intervalSeconds: number }): Promise<TowerKdReminderCandidate[]>;
   recordTowerKdReminderDelivery?(input: TowerKdReminderDeliveryInput): Promise<void>;
   updateTowerCooldownState?(input: UpdateTowerCooldownInput): Promise<TowerRecord | null>;
@@ -264,7 +264,8 @@ export class MemoryTowerDefenseRepository implements TowerDefenseRepository {
     closeStale: boolean;
     kdReminderIntervalSeconds: number;
     now: string;
-  }): Promise<{ processedCount: number; closedStaleCount: number; kdReminderCandidates: TowerKdReminderCandidate[] }> {
+  }): Promise<{ processedCount: number; closedStaleCount: number; kdReminderCandidates: TowerKdReminderCandidate[]; nonAttackSignalCount: number }> {
+    let nonAttackSignalCount = 0;
     for (const signal of input.signals) {
       let tower = this.towers.find((item) => item.towerCode === signal.towerCode);
       if (!tower) {
@@ -304,7 +305,10 @@ export class MemoryTowerDefenseRepository implements TowerDefenseRepository {
         statusText: signal.statusText,
         lastDiscordMessageAt: signal.messageEditedAt ?? signal.messageCreatedAt,
       };
-      if (existing) {
+      if (!signal.protectionDown) {
+        // H1 (safe part): only a card that says the protection fell may create or change a defense.
+        nonAttackSignalCount += 1;
+      } else if (existing) {
         if (!shouldApplyExternalTowerSignal(existing, signal)) continue;
         Object.assign(existing, {
           tower,
@@ -420,7 +424,7 @@ export class MemoryTowerDefenseRepository implements TowerDefenseRepository {
       }
     }
     const kdReminderCandidates = await this.listKdReminderCandidates({ now: input.now, intervalSeconds: input.kdReminderIntervalSeconds });
-    return { processedCount: input.signals.length, closedStaleCount, kdReminderCandidates };
+    return { processedCount: input.signals.length, closedStaleCount, kdReminderCandidates, nonAttackSignalCount };
   }
 
   async listKdReminderCandidates(input: { now: string; intervalSeconds: number }): Promise<TowerKdReminderCandidate[]> {

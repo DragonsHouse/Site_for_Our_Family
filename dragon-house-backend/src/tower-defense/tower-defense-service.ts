@@ -135,7 +135,10 @@ export class TowerDefenseService {
       processedCount: result.processedCount,
       closedStaleCount: result.closedStaleCount,
       kdReminderCandidates: result.kdReminderCandidates,
-      warnings,
+      nonAttackSignalCount: result.nonAttackSignalCount,
+      warnings: result.nonAttackSignalCount > 0
+        ? [...warnings, `${result.nonAttackSignalCount} tower card(s) without a fall of protection were recorded as cooldown state only; no defense was created (manual review).`]
+        : warnings,
     };
   }
 
