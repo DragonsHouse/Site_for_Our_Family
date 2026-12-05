@@ -11,7 +11,7 @@ This extends and replaces the minimal M1 plan in `fix-tower-episodes-and-kd` (M1
 - Hub and Discord write to the same backend; neither creates an independent, contradicting state.
 - Record per entry: tower, author, Discord user id / linked profile, source, actual repair time (if known), time of entry, КД end time, confirmation status, history of changes.
 - People are identified by the verified Discord account link, never by text nicknames.
-- Times within a configurable tolerance are the same fact: no duplicate. A significant difference is a conflict: do not overwrite a confirmed time, show a warning with the tower, both times, sources and authors, notify the responsible manager, allow confirming or correcting, keep a decision log. The initial tolerance is **not approved**.
+- Times within a configurable tolerance are the same fact: no duplicate. A significant difference is a conflict: do not overwrite a confirmed time, show a warning with the tower, both times, sources and authors, notify the responsible manager, allow confirming or correcting, keep a decision log. The tolerance is **approved (2026-12-05): 2 minutes; soft warning over 2 to 10 minutes; hard conflict over 10 minutes**.
 - A user who notices their own mistake can quickly edit with history; for an already published КД a correction notice is shown.
 - Handle concurrent changes, repeated Discord interactions, stale messages and time zones.
 - A new КД time is **not** automatically a new repair.

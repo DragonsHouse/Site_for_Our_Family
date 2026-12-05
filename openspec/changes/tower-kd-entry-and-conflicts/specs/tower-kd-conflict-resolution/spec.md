@@ -1,25 +1,32 @@
 ## ADDED Requirements
 
 ### Requirement: Times within the tolerance are one fact
-Entries whose end times differ by no more than the configured tolerance SHALL be treated as the same fact and SHALL NOT create a duplicate current value.
+Entries whose end times differ by no more than the tolerance (2 minutes by default) SHALL be treated as the same fact and SHALL NOT create a duplicate current value.
 
 #### Scenario: Same time from two people
-- **WHEN** two members enter end times within the tolerance
+- **WHEN** two members enter end times that differ by 2 minutes or less
 - **THEN** one current КД exists and the second entry is recorded as a duplicate
 
-### Requirement: The tolerance is configurable and has a safe default
-The tolerance SHALL be a setting; while it is not set, only identical times SHALL be duplicates and every difference SHALL be surfaced as a conflict.
+### Requirement: The tolerance and the conflict threshold are approved settings
+The tolerance SHALL be 120 seconds and the hard-conflict threshold 600 seconds by default; both SHALL be configurable settings, and a missing setting SHALL fall back to these defaults, never to zero.
 
-#### Scenario: Tolerance not set
-- **WHEN** two entries differ by one minute and no tolerance is configured
-- **THEN** a conflict is raised
+#### Scenario: Defaults
+- **WHEN** nothing is configured and two entries differ by one minute
+- **THEN** they are the same fact and no warning is raised
 
-### Requirement: A significant difference is a conflict, not an overwrite
-When an entry differs from the confirmed current time beyond the tolerance, the confirmed time SHALL remain unchanged, the new entry SHALL be marked conflicting and a warning SHALL be raised.
+### Requirement: A difference over the tolerance up to the threshold is a soft warning
+When an entry differs from the confirmed current time by more than 2 and at most 10 minutes, the confirmed time SHALL remain unchanged, both people SHALL see a non-urgent warning that names the other time and offers to keep it, replace it or mark one entry as a mistake, and no escalation SHALL start.
+
+#### Scenario: Seven minutes apart
+- **WHEN** the confirmed time is 18:00 and a member enters 18:07
+- **THEN** the current time stays 18:00 and a soft warning is shown to both
+
+### Requirement: A difference over the threshold is a hard conflict requiring review
+When an entry differs from the confirmed current time by more than 10 minutes, the confirmed time SHALL remain unchanged, the new entry SHALL be marked conflicting, the responsible managers SHALL be warned and a decision SHALL be required.
 
 #### Scenario: Hub 18:00 versus Discord 18:15
 - **WHEN** the confirmed time is 18:00 from the Hub and a Discord entry says 18:15
-- **THEN** the current time stays 18:00 and a conflict is shown
+- **THEN** the current time stays 18:00 and a hard conflict is shown
 
 ### Requirement: The warning names everything needed to decide
 The warning SHALL state the tower, both times, both sources and both authors and SHALL be sent to the responsible managers.
@@ -34,6 +41,13 @@ An authorised person SHALL be able to accept one entry, set another time or dism
 #### Scenario: Accept the Discord time
 - **WHEN** a manager accepts the Discord time
 - **THEN** it becomes the confirmed time, the other entry is superseded and the decision is logged
+
+### Requirement: Unconfirmed times never start reminders
+While a hard conflict is unresolved, reminders for the tower SHALL be based on the last confirmed time only.
+
+#### Scenario: Conflicting time
+- **WHEN** an unconfirmed entry carries an earlier end time than the confirmed one
+- **THEN** no reminder is created from the unconfirmed time
 
 ### Requirement: Bot observations never overwrite confirmed entries
 A time observed from a Tower Guard card, old or unconfirmed, SHALL NOT overwrite or supersede a confirmed entry and SHALL NOT silently replace a fresh Hub record.
