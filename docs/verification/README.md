@@ -49,3 +49,5 @@
 - Запускати `chrome_app` `test:e2e:real` без `E2E_DATABASE_URL` (тепер код відмовить сам).
 - Використовувати `npm run db:reset:dev` / `e2e:db:reset` на сервері, де є не-тестові бази.
 - Перезаписувати `chrome_app/.output` для E2E.
+
+- `h1-035-draft-probe.mjs` — перевірка **чернетки** міграції 035 (`docs/drafts/h1-035-episodes.draft.sql`) і її відкату на тимчасовій БД ізольованого кластера (створює й видаляє власну БД; лише через `run-safe.ps1`; у `migrations/` нічого не змінює).
