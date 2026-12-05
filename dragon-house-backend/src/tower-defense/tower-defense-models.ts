@@ -48,6 +48,8 @@ export type TowerGuardReconciliationResult = {
   processedCount: number;
   closedStaleCount: number;
   kdReminderCandidates: TowerKdReminderCandidate[];
+  /** Cards that did not say the protection fell: recorded as tower/cooldown observations only, no defense. */
+  nonAttackSignalCount: number;
   warnings: string[];
 };
 

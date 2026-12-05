@@ -6,8 +6,9 @@ import { PgTowerDefenseRepository } from './pg-tower-defense-repository.js';
 import type { TowerGuardImportSignal } from './tower-defense-models.js';
 
 /**
- * Evidence for OpenSpec `fix-tower-episodes-and-kd` (H1, M1) on a real PostgreSQL: these tests run today's code and
- * assert today's DEFECTIVE behaviour so the defects are proven by execution, not only by reading.
+ * Evidence for OpenSpec `fix-tower-episodes-and-kd` (H1) on a real PostgreSQL: these tests run today's code and
+ * assert today's DEFECTIVE behaviour so the defects are proven by execution, not only by reading. The "invented defense
+ * from a protection-up card" test was removed when the safe part of H1 fixed it (tower-h1-safe*.test.ts replace it).
  *
  * They are CHARACTERIZATION tests. They must be replaced (not extended) by the episode / effective-status tests of the
  * H1 implementation plan (docs/runbooks/h1-m1-implementation-plan.md) when the fix lands; keeping them green after
@@ -144,16 +145,6 @@ describePg('H1 known defects (characterization, real PostgreSQL)', () => {
         [`tower:${n}`, T3],
       ),
     ).rejects.toThrow(/idx_family_tower_defenses_external_identity|duplicate key/u);
-  });
-
-  it('H1 (related): a Tower Guard card with the protection still up already creates a "gathering" defense, i.e. an invented defense', async () => {
-    const n = newTower();
-
-    await reconcile([signal(n, { protectionDown: false, statusText: 'ok' })]);
-
-    const rows = await defenses(n);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.status).toBe('gathering');
   });
 
 });

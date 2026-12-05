@@ -378,14 +378,21 @@ export class PgTowerDefenseRepository implements TowerDefenseRepository {
     closeStale: boolean;
     kdReminderIntervalSeconds: number;
     now: string;
-  }): Promise<{ processedCount: number; closedStaleCount: number; kdReminderCandidates: TowerKdReminderCandidate[] }> {
+  }): Promise<{ processedCount: number; closedStaleCount: number; kdReminderCandidates: TowerKdReminderCandidate[]; nonAttackSignalCount: number }> {
     const client = await this.pool.connect();
     try {
       await client.query('begin');
       await client.query("select pg_advisory_xact_lock(hashtext('dragon-house:tower-guard-reconciliation'))");
+      let nonAttackSignalCount = 0;
       for (const signal of input.signals) {
         const towerId = await upsertTowerGuardTower(client, signal, input.now);
-        await upsertTowerGuardDefense(client, signal, towerId, input.systemActorFamilyMemberId, input.now);
+        // H1 (safe part): only a card that itself says the protection fell may create or change a defense. Any other
+        // card is just a tower/cooldown observation; it never invents or downgrades a defense.
+        if (signal.protectionDown) {
+          await upsertTowerGuardDefense(client, signal, towerId, input.systemActorFamilyMemberId, input.now);
+        } else {
+          nonAttackSignalCount += 1;
+        }
         await upsertTowerCooldownState(client, signal, towerId, input.now);
       }
       const closedStaleCount = input.closeStale
@@ -393,7 +400,7 @@ export class PgTowerDefenseRepository implements TowerDefenseRepository {
         : 0;
       const kdReminderCandidates = await queryKdReminderCandidates(client, input.now, input.kdReminderIntervalSeconds);
       await client.query('commit');
-      return { processedCount: input.signals.length, closedStaleCount, kdReminderCandidates };
+      return { processedCount: input.signals.length, closedStaleCount, kdReminderCandidates, nonAttackSignalCount };
     } catch (error) {
       await client.query('rollback');
       throw error;

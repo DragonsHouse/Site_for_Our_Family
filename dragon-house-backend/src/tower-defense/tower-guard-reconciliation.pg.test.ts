@@ -71,7 +71,9 @@ describePg('Tower Guard reconciliation on real PostgreSQL', () => {
       towerNumber,
       towerCode: `TG-${runId}-${towerNumber}`,
       towerName: `Tower ${towerNumber}`,
-      protectionDown: false,
+      // Only a card that says the protection fell creates or changes a defense (H1 safe part), so these defense
+      // tests use an attack card by default; protection-up cards are covered in tower-h1-safe.pg.test.ts.
+      protectionDown: true,
       cooldownNeedsUpdate: false,
       cooldownAt: COOLDOWN_A,
       statusText: 'ok',
@@ -115,7 +117,7 @@ describePg('Tower Guard reconciliation on real PostgreSQL', () => {
 
     const rows = await defense(n);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ status: 'gathering', last: T1 });
+    expect(rows[0]).toMatchObject({ status: 'active', last: T1 });
     expect((await cooldown(n))?.source).toBe('discord');
   });
 
@@ -142,7 +144,7 @@ describePg('Tower Guard reconciliation on real PostgreSQL', () => {
     await reconcile([signal(n, { messageCreatedAt: T1, protectionDown: true, cooldownAt: COOLDOWN_B })]);
 
     const rows = await defense(n);
-    expect(rows[0]).toMatchObject({ status: 'gathering', last: T2 });
+    expect(rows[0]).toMatchObject({ status: 'active', last: T2 });
     expect((await cooldown(n))?.cooldown_at?.toISOString()).toBe(COOLDOWN_A);
   });
 
@@ -158,7 +160,7 @@ describePg('Tower Guard reconciliation on real PostgreSQL', () => {
 
     await reconcile([signal(n, { messageCreatedAt: T3, protectionDown: true })]);
 
-    expect((await defense(n))[0]).toMatchObject({ title: 'Hub edited', status: 'gathering' });
+    expect((await defense(n))[0]).toMatchObject({ title: 'Hub edited', status: 'active' });
   });
 
   it('does not overwrite a Hub-owned cooldown', async () => {

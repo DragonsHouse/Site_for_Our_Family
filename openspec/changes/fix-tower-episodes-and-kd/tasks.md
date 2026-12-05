@@ -18,6 +18,7 @@ Staging (see the plan): **S1 = M1 is done** (PR #6). S2 = migration 035 + ledger
 - [ ] 2.3 Manager actions: accept/dismiss a candidate, manual start (routes, permissions, audit).
 - [x] 2.4 (S1, implemented on branch `feat/m1-effective-kd-s1`) Effective cooldown status computed from the real end time at read time (`tower-cooldown.ts`, `TowerDefenseService.listTowers`); one source-independent reminder evaluation (`listKdReminderCandidates`) in PostgreSQL and in-memory repositories, used by the reconcile result and by the auto-sync tick even when the Discord snapshot is empty; no schema change. The full entry/conflict model stays in `tower-kd-entry-and-conflicts`.
 - [ ] 2.5 Config flags: `auto_accept_episodes` (default false), debounce interval, candidate expiry.
+- [x] 2.6 (H1 safe part, implemented locally on `feat/h1-safe-no-invented-defense`, not pushed) A Tower Guard card creates or changes a defense **only when the card itself says the protection fell** (`protectionDown`). A card with the protection up, or one that only asks for a КД update, is recorded as tower/cooldown state only; it neither invents a `gathering` defense nor downgrades an active one. The skipped cards are counted (`nonAttackSignalCount`) and reported as a manual-review warning. PostgreSQL and in-memory repositories behave the same. This does NOT change the one-defense-per-tower keys: a second attack after a finished defense still produces no new episode (that needs migration 035 and the real card samples).
 
 ## 3. Verification (must precede any commit)
 
