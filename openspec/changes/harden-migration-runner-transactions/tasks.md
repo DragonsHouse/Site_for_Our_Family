@@ -5,6 +5,7 @@ Planning only: the owner has not approved changing the migration mechanism. Noth
 ## 1. Evidence and approval
 
 - [x] 1.1 Reproduce the behaviour on an isolated PostgreSQL with temporary migration files (cases A-D). Evidence recorded in proposal.md; real migrations untouched.
+- [x] 1.3 F11 observed in practice (2026-12-05): a fresh `git worktree` on Windows with `core.autocrlf=true` checked the migrations out with CRLF, and 6 PostgreSQL test files failed with `Migration checksum mismatch for 001_family_auth.sql` against a database migrated from an LF checkout. CI (Linux) is not affected. Applied migrations must not be rewritten; see task 2.6.
 - [ ] 1.2 Owner approves changing `src/db/migrations.ts`.
 
 ## 2. Implementation (after approval)
