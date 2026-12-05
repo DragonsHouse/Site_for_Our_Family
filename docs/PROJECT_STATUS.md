@@ -34,7 +34,23 @@
 | Quant RP Helper, Ember Gate, `chrome_app/lib` + `entrypoints`, Accounting/Treasury, застосовані міграції | **0 змінених файлів** між базою і HEAD (з `chrome_app` змінено 6 файлів інструментів E2E) |
 | Реальний Discord | жодної активності: єдина подія `discord_integration_disabled`, токенів у тестовому конфігу немає |
 
-**Не перевірено:** реальний GitHub Actions (потребує push): `psql` на runner, адреса контейнера в guard-і, передача аргументів `npm run test --` на Linux. Не заявляється, що CI пройшов.
+## GitHub: PR #2 і Actions (факти, 2026-12-05)
+- Push `security/safety-patch-b1` виконано (звичайний, без force). PR #2: https://github.com/DragonsHouse/Site_for_Our_Family/pull/2, HEAD `0de2a32aa0d26fcdf953371f374d5419b55f6d76`, 6 комітів, 136 файлів, проти `main` = `191a441`. **Не змерджено.**
+- Run CI `47523680582`: https://github.com/DragonsHouse/Site_for_Our_Family/actions/runs/47523680582 — **загалом FAILURE**.
+
+| Job | Результат |
+|---|---|
+| Backend | **failure**: крок тестів, 462 passed / **3 failed** / 465, skipped 0; кроки після нього (assert-no-skipped, build, migrate, verify, status) пропущені |
+| Chrome Hub | success (npm ci, wxt prepare, tsc, lint, build, тести) |
+| Real backend browser E2E | **skipped** (залежить від Backend), тож **не перевірений** |
+
+Підтверджено на GitHub (ubuntu, service-контейнер `postgres:16`): `DRAGON_HOUSE_TEST_DATABASE_URL` і `REQUIRE_POSTGRES_TESTS=true` діють; PG-набори виконались (claim 15, reconciliation 9, guard-PG 7, `postgres-required` 1) і тести підключаються до service-контейнера через `localhost:5432`; аргументи CLI (`--poolOptions.forks.singleFork --reporter=json --outputFile.json=...`) на Linux прийняті, JSON-звіт записано; typecheck і lint успішні.
+
+**Причина падіння (встановлена за логом):** 3 тести `src/e2e/e2e-db-guard.pg.test.ts` мої. У GitHub service-контейнер сам повідомляє адресу `172.18.0.2`, а тести очікують loopback і не передають `GITHUB_ACTIONS` у guard. Сам guard працює правильно (код у коміті `ce48814` приймає приватну адресу лише при `GITHUB_ACTIONS=true`); помилка в тестах, а не в продуктовому коді. Це моя похибка: локально сервер завжди 127.0.0.1, а поведінку контейнера я лише припускав.
+
+**Виправлення (погоджено власником, застосовано окремим комітом після `0de2a32`; локально: guard-набори 22/22 і без, і з `GITHUB_ACTIONS=true`, повний набір 465 passed / 0 skipped; результат на GitHub див. нижче або ще невідомий):** у `e2e-db-guard.pg.test.ts` (1) для адреси допускати приватну, коли `process.env.GITHUB_ACTIONS === 'true'`; (2) передавати `GITHUB_ACTIONS: process.env.GITHUB_ACTIONS` в `env` у двох місцях, де викликаються `evaluateE2eIsolation` та `assertConnectedE2eDatabase`. Продуктовий код і `ci.yml` не змінюються.
+
+**Не перевірено на GitHub:** job `real_backend_e2e` (нова `E2E_DATABASE_URL`, крок позначення БД через `psql`, guard при `reset/setup` у контейнері, Playwright на Linux); крок `assert-no-skipped-tests`; Node 22 підтверджено лише конфігом workflow (версію в логу окремо не звіряв). **PR не готовий до merge.**
 
 ## OpenSpec
 - `verify-safety-patch-b1`: виконано всі задачі, крім 9.4 (реальний Actions) та 13.6–13.7 (реальний Actions, погодження push/PR).

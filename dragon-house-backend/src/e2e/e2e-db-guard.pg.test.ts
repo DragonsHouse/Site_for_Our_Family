@@ -61,13 +61,20 @@ describePg('E2E database guard on a real PostgreSQL server', () => {
 
   const relevantToThisCluster = (violation: string) => !violation.includes('non-disposable databases');
 
+  // A GitHub Actions service container reports its own private address (for example 172.18.0.2), not loopback.
+  // The guard accepts that only when GITHUB_ACTIONS=true, so the tests pass that variable on to it.
+  const inGithubActions = process.env.GITHUB_ACTIONS === 'true';
+  const ciEnv = { GITHUB_ACTIONS: process.env.GITHUB_ACTIONS };
+  const isPrivateIpv4 = (address: string | null) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/u.test(address ?? '');
+
   it('reads the real server address, port, data directory and database comment', async () => {
     await createDatabase(probeName, E2E_DISPOSABLE_DATABASE_MARKER);
 
     const facts = await factsFor(probeName);
 
     expect(facts.currentDatabase).toBe(probeName);
-    expect(['127.0.0.1', '::1']).toContain(facts.serverAddress);
+    const loopback = ['127.0.0.1', '::1'].includes(facts.serverAddress ?? '');
+    expect(loopback || (inGithubActions && isPrivateIpv4(facts.serverAddress))).toBe(true);
     expect(facts.serverPort).toBe(Number(new URL(testDatabaseUrl as string).port || '5432'));
     expect(facts.dataDirectory).toBeTruthy();
     expect(facts.databaseComment).toBe(E2E_DISPOSABLE_DATABASE_MARKER);
@@ -79,7 +86,7 @@ describePg('E2E database guard on a real PostgreSQL server', () => {
 
     const violations = evaluateE2eIsolation({
       config: { databaseUrl, e2eDatabaseName: probeName },
-      env: { E2E_DATABASE_URL: databaseUrl, E2E_EXPECTED_DATA_DIR: facts.dataDirectory ?? undefined },
+      env: { E2E_DATABASE_URL: databaseUrl, E2E_EXPECTED_DATA_DIR: facts.dataDirectory ?? undefined, ...ciEnv },
       facts,
     });
 
@@ -148,7 +155,7 @@ describePg('E2E database guard on a real PostgreSQL server', () => {
     try {
       const config = createTestConfig({ nodeEnv: 'test', e2eTestMode: true, databaseUrl, e2eDatabaseName: probeName });
 
-      await expect(assertConnectedE2eDatabase(pool, config, { E2E_DATABASE_URL: databaseUrl })).resolves.toBeUndefined();
+      await expect(assertConnectedE2eDatabase(pool, config, { E2E_DATABASE_URL: databaseUrl, ...ciEnv })).resolves.toBeUndefined();
     } finally {
       await pool.end();
     }

@@ -92,8 +92,10 @@ Evidence for every checked item: `docs/audits/B1-verification-report.md` (first 
 - [x] 13.3 Final verification on HEAD with the committed scripts: backend CI mode 62 files / 465 tests, 0 skipped; frontend lint 0, tsc 0, 256 tests; real-process harness 14/14 (on a seeded database); real Playwright 21/21; Quant, Ember Gate, Accounting/Treasury sources, applied migrations and the product code of `chrome_app` unchanged between `191a441` and HEAD; no Discord activity (`discord_integration_disabled` only).
 - [x] 13.4 Owner question documents: `docs/decisions/tower-defense-questions.md` (13 + 1 technical) and `docs/decisions/multi-project-questions.md` (5).
 - [x] 13.5 New findings recorded: F11 (migration checksum depends on line endings), F12 (PostgreSQL suites race on a fresh database when run in parallel), F13 (CI E2E job vs the new guard).
-- [ ] 13.6 NOT VERIFIED: a real GitHub Actions run of commits 3-4 (psql on the runner, container address handling, `npm run test --` argument pass-through on Linux). Needs a pushed branch, which is not authorised yet.
-- [ ] 13.7 Owner approval to push and open the PR.
+- [x] 13.6a Pushed `security/safety-patch-b1` and opened PR #2 (owner approved); HEAD `0de2a32`, 6 commits; not merged.
+- [ ] 13.6b GitHub Actions run `47523680582` FAILED: Backend failure (462 passed, 3 failed, 0 skipped), Chrome Hub success, Real backend browser E2E skipped. Cause: the 3 failing tests in `e2e-db-guard.pg.test.ts` assume a loopback server address, but the GitHub service container reports `172.18.0.2` and the tests do not pass `GITHUB_ACTIONS` to the guard (test defect, not a product-code defect). Minimal fix (tests only: a private address is accepted only when `GITHUB_ACTIONS=true`, and that variable is passed to the guard) approved by the owner and applied in a separate commit; locally 22/22 guard tests with and without `GITHUB_ACTIONS=true`, full suite 465 passed / 0 skipped. The result of the re-run on GitHub is NOT yet known when this commit is made.
+- [ ] 13.6c NOT VERIFIED on GitHub: the `real_backend_e2e` job (explicit `E2E_DATABASE_URL`, psql marking step, guard at reset/setup in the container, Playwright on Linux) and the `assert-no-skipped-tests` step, both skipped because Backend failed.
+- [ ] 13.7 Owner approval of the minimal fix, a green GitHub Actions run, then review and merge decision.
 
 ## Workflow follow-up
 
