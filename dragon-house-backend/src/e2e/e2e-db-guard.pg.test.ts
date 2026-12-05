@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { dropDatabaseAfterSessionsClose } from '../test/drop-database.js';
 import { createTestConfig } from '../test/test-config.js';
 import {
   assertConnectedE2eDatabase,
@@ -45,21 +46,9 @@ describePg('E2E database guard on a real PostgreSQL server', () => {
     }
   });
 
-  // pg-pool resolves `pool.end()` without waiting for the server session to disappear. A forced DROP DATABASE issued
-  // right after it can terminate a backend whose client already lost its error listener, which surfaces as an
-  // uncaught 57P01 ("terminating connection due to administrator command") and fails the whole vitest run.
-  // So wait for the sessions to vanish first; `with (force)` stays only as the fallback for a stuck session.
-  async function dropDatabase(name: string) {
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-      const { rows } = await admin.query<{ sessions: number }>(
-        'select count(*)::int as sessions from pg_stat_activity where datname = $1',
-        [name],
-      );
-      if ((rows[0]?.sessions ?? 0) === 0) break;
-      await new Promise<void>((resolve) => setTimeout(resolve, 50));
-    }
-    await admin.query(`drop database if exists "${name}" with (force)`);
-  }
+  // pg-pool resolves `pool.end()` before the server session is gone; see src/test/drop-database.ts for the race,
+  // the bounded wait and why `with (force)` stays as the fallback.
+  const dropDatabase = (name: string) => dropDatabaseAfterSessionsClose(admin, name);
 
   afterAll(async () => {
     for (const name of created) await dropDatabase(name);
