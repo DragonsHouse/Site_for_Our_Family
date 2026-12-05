@@ -8,10 +8,20 @@ const EnvBoolean = z.preprocess((value) => {
   return value;
 }, z.boolean());
 
+// Out-of-range values are clamped (never disabled) so a typo cannot remove the shutdown watchdog; blank = default.
+function clampedMilliseconds(defaultValue: number, min: number, max: number) {
+  return z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    z.coerce.number().int().default(defaultValue),
+  ).transform((value) => Math.min(max, Math.max(min, value)));
+}
+
 const EnvSchema = z.object({
   // Required on purpose: a missing NODE_ENV must never silently select development behaviour.
   NODE_ENV: z.enum(['development', 'test', 'production']),
   PORT: z.coerce.number().int().positive().default(8787),
+  SHUTDOWN_TIMEOUT_MS: clampedMilliseconds(15_000, 1_000, 60_000),
+  SHUTDOWN_STEP_TIMEOUT_MS: clampedMilliseconds(5_000, 500, 30_000),
   DATABASE_URL: z.string().trim().optional().default(''),
   AUTH_SESSION_TTL_HOURS: z.coerce.number().int().positive().default(10),
   AUTH_REMEMBER_ME_TTL_DAYS: z.coerce.number().int().positive().default(30),
@@ -97,6 +107,8 @@ export type DiscordChannelConfig = {
 export type AppConfig = {
   nodeEnv: AppEnv['NODE_ENV'];
   port: number;
+  shutdownTimeoutMs: number;
+  shutdownStepTimeoutMs: number;
   databaseUrl: string | null;
   authSessionTtlHours: number;
   authRememberMeTtlDays: number;
@@ -280,6 +292,8 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
   return {
     nodeEnv: env.NODE_ENV,
     port: env.PORT,
+    shutdownTimeoutMs: env.SHUTDOWN_TIMEOUT_MS,
+    shutdownStepTimeoutMs: env.SHUTDOWN_STEP_TIMEOUT_MS,
     databaseUrl: nullable(env.DATABASE_URL),
     authSessionTtlHours: env.AUTH_SESSION_TTL_HOURS,
     authRememberMeTtlDays: env.AUTH_REMEMBER_ME_TTL_DAYS,

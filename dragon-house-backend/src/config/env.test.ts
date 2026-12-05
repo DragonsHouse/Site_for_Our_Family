@@ -36,6 +36,33 @@ describe('test database safety', () => {
   });
 });
 
+describe('shutdown timeouts', () => {
+  it('defaults to a 15 s watchdog and 5 s per step', () => {
+    const config = loadConfig({ NODE_ENV: 'test', PORT: '8787' });
+
+    expect(config.shutdownTimeoutMs).toBe(15_000);
+    expect(config.shutdownStepTimeoutMs).toBe(5_000);
+  });
+
+  it('clamps out-of-range values instead of disabling the watchdog', () => {
+    const low = loadConfig({ NODE_ENV: 'test', SHUTDOWN_TIMEOUT_MS: '0', SHUTDOWN_STEP_TIMEOUT_MS: '1' });
+    const high = loadConfig({ NODE_ENV: 'test', SHUTDOWN_TIMEOUT_MS: '9999999', SHUTDOWN_STEP_TIMEOUT_MS: '9999999' });
+
+    expect([low.shutdownTimeoutMs, low.shutdownStepTimeoutMs]).toEqual([1_000, 500]);
+    expect([high.shutdownTimeoutMs, high.shutdownStepTimeoutMs]).toEqual([60_000, 30_000]);
+  });
+
+  it('accepts values inside the range unchanged', () => {
+    const config = loadConfig({ NODE_ENV: 'test', SHUTDOWN_TIMEOUT_MS: '20000', SHUTDOWN_STEP_TIMEOUT_MS: '7000' });
+
+    expect([config.shutdownTimeoutMs, config.shutdownStepTimeoutMs]).toEqual([20_000, 7_000]);
+  });
+
+  it('rejects a non-numeric value', () => {
+    expect(() => loadConfig({ NODE_ENV: 'test', SHUTDOWN_TIMEOUT_MS: 'soon' })).toThrow();
+  });
+});
+
 describe('env config', () => {
   it('uses disabled Discord mode when secrets are absent', () => {
     const config = loadConfig({ NODE_ENV: 'test', PORT: '8787' });
