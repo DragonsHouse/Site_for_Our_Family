@@ -13,6 +13,7 @@ import type {
   UpdateTowerCooldownInput,
   UpdateTowerDefenseInput,
 } from './tower-defense-models.js';
+import { effectiveCooldownStatus } from './tower-cooldown.js';
 
 export type UpsertDefenseResponseInput = {
   defenseId: string;
@@ -62,6 +63,7 @@ export interface TowerDefenseRepository {
     kdReminderIntervalSeconds: number;
     now: string;
   }): Promise<{ processedCount: number; closedStaleCount: number; kdReminderCandidates: TowerKdReminderCandidate[] }>;
+  listKdReminderCandidates?(input: { now: string; intervalSeconds: number }): Promise<TowerKdReminderCandidate[]>;
   recordTowerKdReminderDelivery?(input: TowerKdReminderDeliveryInput): Promise<void>;
   updateTowerCooldownState?(input: UpdateTowerCooldownInput): Promise<TowerRecord | null>;
 }
@@ -263,7 +265,6 @@ export class MemoryTowerDefenseRepository implements TowerDefenseRepository {
     kdReminderIntervalSeconds: number;
     now: string;
   }): Promise<{ processedCount: number; closedStaleCount: number; kdReminderCandidates: TowerKdReminderCandidate[] }> {
-    const kdReminderCandidates: TowerKdReminderCandidate[] = [];
     for (const signal of input.signals) {
       let tower = this.towers.find((item) => item.towerCode === signal.towerCode);
       if (!tower) {
@@ -369,19 +370,8 @@ export class MemoryTowerDefenseRepository implements TowerDefenseRepository {
           ? 'stale'
           : 'current';
       const existingReminderAt = tower.metadata.lastKdReminderAt;
-      const resolvedAt = tower.metadata.kdReminderResolvedAt;
-      const reminderBlocked = typeof existingReminderAt === 'string' &&
-        !(typeof resolvedAt === 'string' && Date.parse(resolvedAt) > Date.parse(existingReminderAt)) &&
-        Date.parse(input.now) - Date.parse(existingReminderAt) < input.kdReminderIntervalSeconds * 1000;
       const conditionKey = `${tower.id}:${cooldownStatus}:${signal.cooldownAt ?? 'none'}`;
-      if (cooldownStatus !== 'current' && tower.metadata.missingConditionKey !== conditionKey && !reminderBlocked) {
-        kdReminderCandidates.push({
-          towerId: tower.id,
-          towerName: tower.name,
-          towerCode: tower.towerCode,
-          reason: cooldownStatus,
-          missingConditionKey: conditionKey,
-        });
+      if (cooldownStatus !== 'current') {
         tower.metadata = { ...tower.metadata, missingConditionKey: conditionKey };
       }
       if (cooldownStatus === 'current') {
@@ -429,7 +419,35 @@ export class MemoryTowerDefenseRepository implements TowerDefenseRepository {
         closedStaleCount += 1;
       }
     }
+    const kdReminderCandidates = await this.listKdReminderCandidates({ now: input.now, intervalSeconds: input.kdReminderIntervalSeconds });
     return { processedCount: input.signals.length, closedStaleCount, kdReminderCandidates };
+  }
+
+  async listKdReminderCandidates(input: { now: string; intervalSeconds: number }): Promise<TowerKdReminderCandidate[]> {
+    const nowMs = Date.parse(input.now);
+    const candidates: TowerKdReminderCandidate[] = [];
+    for (const tower of this.towers) {
+      const state = tower.cooldownState;
+      if (!tower.isActive || !state) continue;
+      const status = effectiveCooldownStatus(state, input.now);
+      if (status === 'current') continue;
+      const lastAt = (typeof tower.metadata.lastKdReminderAt === 'string' ? tower.metadata.lastKdReminderAt : null) ?? state.lastKdReminderAt;
+      const resolvedCandidates = [tower.metadata.kdReminderResolvedAt, state.reminderCycleResolvedAt]
+        .filter((value): value is string => typeof value === 'string')
+        .map((value) => Date.parse(value));
+      const resolvedAt = resolvedCandidates.length ? Math.max(...resolvedCandidates) : null;
+      const newCycle = lastAt !== null && resolvedAt !== null && resolvedAt > Date.parse(lastAt);
+      const due = lastAt === null || newCycle || nowMs - Date.parse(lastAt) >= input.intervalSeconds * 1000;
+      if (!due) continue;
+      candidates.push({
+        towerId: tower.id,
+        towerName: tower.name,
+        towerCode: tower.towerCode,
+        reason: status,
+        missingConditionKey: `${tower.id}:${status}:${state.cooldownAt ?? 'none'}`,
+      });
+    }
+    return candidates.sort((left, right) => left.towerCode.localeCompare(right.towerCode) || left.towerId.localeCompare(right.towerId));
   }
 
   async recordTowerKdReminderDelivery(input: TowerKdReminderDeliveryInput): Promise<void> {

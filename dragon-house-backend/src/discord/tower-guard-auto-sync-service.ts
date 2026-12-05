@@ -62,6 +62,11 @@ export class DiscordTowerGuardAutoSyncService {
           reason: 'no_current_trusted_tower_signals',
           messageLimit: this.config.discord.towerSync.messageLimit,
         });
+        // Reminders do not depend on a usable Discord snapshot or on who entered the КД (Hub or Discord).
+        await this.deliverKdReminders(
+          await this.towerDefenseService.listKdReminderCandidates(now, this.config.discord.towerSync.kdReminderIntervalSeconds),
+          now,
+        );
         return;
       }
 

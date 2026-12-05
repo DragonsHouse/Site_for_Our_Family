@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FamilyAuthContext } from '../types.js';
 import { TowerDefenseError } from './tower-defense-errors.js';
+import { withEffectiveCooldown } from './tower-cooldown.js';
 import type {
   CreateTowerDefenseInput,
   FireGuardRosterRecord,
@@ -12,6 +13,7 @@ import type {
   TowerDefenseResponseRecord,
   TowerDefenseResult,
   TowerDefenseStatus,
+  TowerKdReminderCandidate,
   TowerKdReminderDeliveryInput,
   TowerGuardImportSignal,
   TowerGuardReconciliationConfidence,
@@ -40,9 +42,10 @@ const TRANSITIONS: Record<TowerDefenseStatus, TowerDefenseStatus[]> = {
 export class TowerDefenseService {
   constructor(private readonly repository: TowerDefenseRepository) {}
 
-  async listTowers(auth: FamilyAuthContext): Promise<{ items: TowerRecord[] }> {
+  async listTowers(auth: FamilyAuthContext, now = new Date()): Promise<{ items: TowerRecord[] }> {
     this.assertCanRead(auth);
-    return { items: await this.repository.listTowers() };
+    const towers = await this.repository.listTowers();
+    return { items: towers.map((tower) => withEffectiveCooldown(tower, now)) };
   }
 
   async listDefenses(query: TowerDefenseListQuery, auth: FamilyAuthContext): Promise<{ items: TowerDefenseDto[] }> {
@@ -91,7 +94,18 @@ export class TowerDefenseService {
     if (!updated) {
       throw new TowerDefenseError('TOWER_COOLDOWN_VERSION_CONFLICT', 'Tower cooldown was already changed.', 409, { towerId });
     }
-    return updated;
+    return updated; // the repository computed the stored status from this same `now`, so it is already the effective one
+  }
+
+  /**
+   * Source-independent КД reminder evaluation: every active tower whose effective cooldown is missing or ended and
+   * whose reminder is due. Read-only; it never changes towers, cooldown values or defenses.
+   */
+  async listKdReminderCandidates(now = new Date(), intervalSeconds = 3600): Promise<TowerKdReminderCandidate[]> {
+    if (!this.repository.listKdReminderCandidates) {
+      throw new TowerDefenseError('TOWER_DEFENSE_RECONCILIATION_UNAVAILABLE', 'Tower KD reminder state is unavailable.', 503);
+    }
+    return this.repository.listKdReminderCandidates({ now: now.toISOString(), intervalSeconds });
   }
 
   async reconcileExternalTowerGuardSignals(
