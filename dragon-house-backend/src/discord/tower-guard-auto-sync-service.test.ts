@@ -14,13 +14,13 @@ const candidate: TowerKdReminderCandidate = {
   missingConditionKey: 'hub-tower:stale:2026-08-12T15:00:00.000Z',
 };
 
-function build(options: { signals?: unknown[]; candidates?: TowerKdReminderCandidate[] } = {}) {
+function build(options: { signals?: unknown[]; candidates?: TowerKdReminderCandidate[]; syncEnabled?: boolean } = {}) {
   const config = createTestConfig({
     discord: {
       botToken: 'bot-token',
       guildId: 'guild-id',
       channels: { towerGuard: 'tower-channel' },
-      towerSync: { enabled: true, intervalSeconds: 60, messageLimit: 100, actorMemberId: 'actor', kdReminderIntervalSeconds: 3600, capterRoleId: 'role-1' },
+      towerSync: { enabled: options.syncEnabled ?? true, intervalSeconds: 60, messageLimit: 100, actorMemberId: 'actor', kdReminderIntervalSeconds: 3600, capterRoleId: 'role-1' },
     },
   });
   const discord = {
@@ -40,6 +40,43 @@ function build(options: { signals?: unknown[]; candidates?: TowerKdReminderCandi
   );
   return { service, discord, towers };
 }
+
+describe('DiscordTowerGuardAutoSyncService stays off unless Tower Guard sync is enabled', () => {
+  it('does not read Discord, evaluate reminders or send anything when the sync flag is off', async () => {
+    const { service, discord, towers } = build({ signals: [], syncEnabled: false });
+
+    await service.runOnce(now);
+
+    expect(discord.fetchTowerGuardMessages).not.toHaveBeenCalled();
+    expect(towers.listKdReminderCandidates).not.toHaveBeenCalled();
+    expect(towers.reconcileExternalTowerGuardSignals).not.toHaveBeenCalled();
+    expect(discord.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('does not schedule a timer when the sync flag is off', () => {
+    vi.useFakeTimers();
+    try {
+      const { service, discord } = build({ signals: [], syncEnabled: false });
+
+      service.start();
+
+      expect(vi.getTimerCount()).toBe(0);
+      expect(discord.fetchTowerGuardMessages).not.toHaveBeenCalled();
+      service.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('is off by default in the loaded configuration', async () => {
+    const { loadConfig } = await import('../config/env.js');
+
+    const config = loadConfig({ NODE_ENV: 'test' });
+
+    expect(config.discord.towerSync.enabled).toBe(false);
+    expect(config.discord.orchestration.enabled).toBe(false);
+  });
+});
 
 describe('DiscordTowerGuardAutoSyncService reminders without a usable snapshot', () => {
   it('still evaluates and delivers КД reminders when the snapshot is empty', async () => {
