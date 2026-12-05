@@ -1,4 +1,4 @@
-import { ChannelType, PermissionFlagsBits, TextChannel } from 'discord.js';
+import { ChannelType, Events, PermissionFlagsBits, TextChannel } from 'discord.js';
 import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
 import { createTestConfig } from '../test/test-config.js';
@@ -88,6 +88,76 @@ describe('isTrustedDiscordSource', () => {
 
     expect(isTrustedDiscordSource(config, messageSource({ authorId: 'other', applicationId: 'app-1' }))).toBe(true);
     expect(isTrustedDiscordSource(config, messageSource({ authorId: 'other', webhookId: 'webhook-1' }))).toBe(true);
+  });
+});
+
+describe('Discord gateway connection health (M3)', () => {
+  function emitter(service: DiscordService): EventEmitter {
+    return (service as unknown as { client: EventEmitter }).client;
+  }
+
+  it('reports connected again after a session resume without a new identify', () => {
+    const service = new DiscordService(createTestConfig());
+    const client = emitter(service);
+
+    client.emit(Events.ClientReady);
+    const connectedAt = service.getStatus().lastConnectedAt;
+    client.emit(Events.ShardDisconnect, { code: 1006 }, 0);
+    client.emit(Events.ShardReconnecting, 0);
+    expect(service.isConnected).toBe(false);
+
+    client.emit(Events.ShardResume, 0, 7);
+
+    expect(service.isConnected).toBe(true);
+    expect(service.getStatus()).toMatchObject({ status: 'connected', lastError: null, lastConnectedAt: connectedAt });
+  });
+
+  it('stays not connected after a disconnect that is never resumed', () => {
+    const service = new DiscordService(createTestConfig());
+    const client = emitter(service);
+
+    client.emit(Events.ClientReady);
+    client.emit(Events.ShardDisconnect, { code: 1006 }, 0);
+
+    expect(service.isConnected).toBe(false);
+    expect(service.getStatus().status).toBe('error');
+  });
+
+  it('treats a resume without a previous ready event as connected and records the time', () => {
+    const service = new DiscordService(createTestConfig());
+
+    emitter(service).emit(Events.ShardResume, 0, 0);
+
+    expect(service.isConnected).toBe(true);
+    expect(service.getStatus().lastConnectedAt).not.toBeNull();
+  });
+
+  it('does not let a late resume hide a later explicit disconnect', () => {
+    const service = new DiscordService(createTestConfig());
+    const client = emitter(service);
+
+    client.emit(Events.ShardResume, 0, 1);
+    client.emit(Events.ShardDisconnect, { code: 1006 }, 0);
+
+    expect(service.isConnected).toBe(false);
+  });
+
+  it('uses the client readiness when the stored status missed an event, but an explicit error still wins', () => {
+    const service = new DiscordService(createTestConfig());
+    const client = emitter(service) as unknown as { isReady: () => boolean } & EventEmitter;
+    client.isReady = () => true;
+
+    expect(service.isConnected).toBe(true);
+
+    client.emit(Events.ShardDisconnect, { code: 1006 }, 0);
+
+    expect(service.isConnected).toBe(false);
+  });
+
+  it('is not connected when the client is not ready and no event was seen', () => {
+    const service = new DiscordService(createTestConfig());
+
+    expect(service.isConnected).toBe(false);
   });
 });
 
