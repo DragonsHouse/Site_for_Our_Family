@@ -2,6 +2,36 @@
 
 Останнє оновлення: 2026-12-05 (усе перевірено командами; непідтверджене позначено окремо).
 
+## Актуальний стан (2026-12-05, після merge PR #2)
+- **PR #2 змерджено** merge commit-ом `3c833fa3c60776e49a91169efdfeb89e2e47d06a` (батьки `191a441`, `da67a99`); усі 7 комітів B1 у `main`. Post-merge CI (run `47534355589`): Backend, Chrome Hub, Real backend browser E2E — success. Деплою немає.
+- Цей docs-PR зберігає OpenSpec і документацію з розділів нижче; продуктовий код, CI і міграції в ньому не змінюються.
+- Tower Guard sync залишається вимкненим у будь-якому середовищі до виправлення H1; реальні Discord-мутації не виконуються.
+- Branch protection на `main` ще не налаштована (потрібні права admin): `docs/runbooks/branch-protection.md`.
+- Розділи нижче — хронологічні записи; формулювання «merge не дозволено» в них стосуються моменту запису й втратили чинність.
+
+## Оновлення (третя директива, 2026-12-05): безпечні наступні кроки
+- **Локальний `.env` (git-ігнорований):** лише `DISCORD_ORCHESTRATION_ENABLED` і `DISCORD_TOWER_SYNC_ENABLED` змінено на `false`; решта рядків байт-в-байт без змін (звірено хешем), токен/облікові дані/продакшен не чіпались, вміст `.env` не друкувався. Перевірено кодом і конфіг-пробою (виводить лише boolean): `gatewayConnectAtStartup=false`, Tower Guard auto sync і member auto sync не запустяться, Discord-мутацій немає. Сам backend для цього не запускався.
+- **Резервна копія:** повна перевірена копія 55 незакомічених файлів (дерево, patch, git status, SHA-256 маніфест, zip) у `%TEMP%\dh-docs-backup-full1-20261205-165335`; пізніші нові документи — у оновленій копії (див. нижче).
+- **Pre-merge перевірка PR #2** (`docs/runbooks/pr2-pre-merge-checklist.md`, скрипт `docs/verification/pre-merge-check.ps1`, лише читання): 21 блокуюча перевірка — усі пройдені (HEAD `da67a99`, `main` = `191a441`, behind 0, mergeable clean, 3 checks success, 0 review-блоків, єдиний workflow `ci.yml` без деплою, секретів у diff немає). Технічно готово до merge; **merge ще не дозволено**. Advisory: branch protection відсутня (потрібен admin); Tower Guard sync у продакшені власник має підтвердити вимкненим.
+- **Питання:** `docs/decisions/quant-blocking-questions-and-proposals.md` — лише блокуючі, з конкретними пропозиціями (допуск КД, права виправлення, відповідальні за ремонт, структура зарплат, приклади карток бота).
+- Git без змін: HEAD `da67a99`, staged 0, нічого не закомічено/запушено.
+
+## Оновлення (друга директива, 2026-12-05): Quant-first, КД з Hub/Discord, план інтеграції
+- **Git і PR #2:** HEAD `da67a99`, CI зелений, `main` = `191a441`, merge **не дозволено**. Незакомічено 43 записи (13 змінених + 30 нових, лише документи й OpenSpec); змін коду, CI чи міграцій 0. Резервна копія: `%TEMP%\dh-docs-backup-20261205-164216`.
+- **Перевірено без зміни Git:** `git merge-tree` дає дерево, яке збігається з деревом гілки; після merge commit локальні файли переносяться на новий `main` без конфліктів.
+- **План інтеграції:** `docs/runbooks/b1-integration-plan.md` (збереження файлів, merge commit, docs-PR, branch protection, M2/M3, H1/M1).
+- **Нові/оновлені changes:** `tower-kd-entry-and-conflicts` (нова обовʼязкова вимога), `plan-tower-voice-announcements` (майбутнє), оновлені `fix-tower-episodes-and-kd`, `redesign-quant-tower-system`, `add-multi-project-core` (відкладено), `verify-safety-patch-b1`.
+- **Нові факти з коду:** у вежі вже є `map_metadata` (`x`, `y`, `zone`, `backendMapId`); у стандартних маркерах карти (1926) шару вишок немає; вежі, створені Discord-синхронізацією, мають порожні `map_metadata`; точки карти мають нестабільний `id`.
+- **Увага (виконано в третій директиві):** розробницький `.env` мав `DISCORD_*_ENABLED=true` і справжній токен; прапори тепер `false`, токен не чіпався.
+- **Quant-first:** мультипроєктність/NJ відкладені; не реалізовувати `project_id`.
+
+## Поточний етап (2026-12-05): дослідження й проєктування після review PR #2
+- PR #2: HEAD `da67a99`, CI зелений (run `47526275233`), не змерджений; review виявив H1, M1, M2, M3 (див. нижче). У робочому дереві **незакомічені** документи й OpenSpec; жодного коміту чи push після `da67a99`.
+- **Створені/оновлені OpenSpec changes (лише проєкт):** `fix-tower-episodes-and-kd` (H1/M1), `redesign-quant-tower-system` (бачення вишок Quant), `harden-runtime-shutdown-and-discord-health` (M2/M3), `stabilize-postgres-test-setup` (F12), `add-multi-project-core` (оновлено під Quant + NJ), `harden-migration-runner-transactions` (додано план перевірок F8/F11).
+- **Документи:** `docs/design/quant-tower-system.md`, `docs/design/multi-project-quant-nj.md`, `docs/guides/quant-towers-newbie-guide-outline.md`, `docs/decisions/quant-nj-open-questions.md`; оновлено DECISIONS, ROADMAP, MODULE_MATRIX, питання по мультипроєкту.
+- **Продуктовий код не змінювався.** Нова додаткова перевірка: `Events.ShardResume` існує в discord.js 14.27.0 (M3), `normalizePoint` дає нестабільні id точок карти.
+- **Далі:** відповіді власника (приклади повідомлень бота, ставки, M-1..M-7), дозвіл на реалізацію H1/M1 і M2/M3.
+
 ## Середовище
 - Windows 11, PowerShell, Node v24.20.0, npm 11.19.0, Git 2.54.0. OpenSpec 2.3.0 (інтеграції `claude`, `openclaw`).
 - OpenClaw 2026.11.2; модель `anthropic/claude-sonnet-5-5`.
@@ -34,7 +64,20 @@
 | Quant RP Helper, Ember Gate, `chrome_app/lib` + `entrypoints`, Accounting/Treasury, застосовані міграції | **0 змінених файлів** між базою і HEAD (з `chrome_app` змінено 6 файлів інструментів E2E) |
 | Реальний Discord | жодної активності: єдина подія `discord_integration_disabled`, токенів у тестовому конфігу немає |
 
-## GitHub: PR #2 і Actions (факти, 2026-12-05)
+## GitHub: поточний стан PR #2 (2026-12-05)
+**Run `47526275233` на HEAD `da67a99444314d6dd14487038c1a1f1f18358aa7`: SUCCESS** — https://github.com/DragonsHouse/Site_for_Our_Family/actions/runs/47526275233
+
+| Job | Результат |
+|---|---|
+| Backend | success: 62 файли, **465 passed, 0 failed, 0 skipped**; assert-no-skipped OK; build, `db:migrate`, `db:verify` (0 failed), `db:migrate:status` success |
+| Chrome Hub | success |
+| Real backend browser E2E | success, **реально виконано**: **21 passed** (3,1 хв), нічого skipped |
+
+E2E guard пройшов на тестовій PostgreSQL у CI (`server=172.18.0.2:5432`, `dataDirectory=/var/lib/postgresql/data`); `E2E_DATABASE_URL` передано явно; крок «позначити БД одноразовою» виконано; Discord-прапори `false`, credentials у логах немає. PR #2: open, не draft, `mergeable_state: clean`, 7 комітів, 136 файлів. **Не змерджено.** Не перевірялось: версія Node у логу окремо (workflow задає 22), живий Discord.
+
+Нижче — історія попереднього, невдалого run `47523680582` (HEAD `0de2a32`).
+
+## GitHub: PR #2 і перший run (історія, 2026-12-05)
 - Push `security/safety-patch-b1` виконано (звичайний, без force). PR #2: https://github.com/DragonsHouse/Site_for_Our_Family/pull/2, HEAD `0de2a32aa0d26fcdf953371f374d5419b55f6d76`, 6 комітів, 136 файлів, проти `main` = `191a441`. **Не змерджено.**
 - Run CI `47523680582`: https://github.com/DragonsHouse/Site_for_Our_Family/actions/runs/47523680582 — **загалом FAILURE**.
 

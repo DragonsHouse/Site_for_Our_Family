@@ -22,12 +22,16 @@ The Hub SHALL show the active project at all times, allow switching between the 
 - **WHEN** drafts or filters are stored locally
 - **THEN** they are keyed by project and do not appear in the other project
 
-### Requirement: Discord interactions resolve the project from the guild
-A Discord interaction or synchronisation SHALL act only in the project configured for its guild.
+### Requirement: Discord interactions resolve the project from the entity or the channel
+A Discord interaction SHALL act only in the project that owns the entity it refers to (for example the quest or tower activity in the button), or, for commands, the project that owns the channel; it SHALL never fall back to a default project.
 
-#### Scenario: Button pressed in a guild of project A
-- **WHEN** a member presses a quest button
-- **THEN** the action runs against project A data only, even if the member also belongs to project B
+#### Scenario: Button of a Quant activity
+- **WHEN** a member who belongs to both projects presses a button on a Quant tower activity
+- **THEN** the action runs against Quant data only
+
+#### Scenario: Member without a profile in the project
+- **WHEN** a member without a Quant profile presses a Quant button
+- **THEN** the action is rejected
 
 ### Requirement: Quant RP Helper is unaffected
 Switching or adding projects SHALL NOT change Quant RP Helper data, settings or behaviour.
