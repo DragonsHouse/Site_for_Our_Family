@@ -5,7 +5,8 @@ Planning only. Implementation starts only after the safe integration plan (PR #2
 ## 1. Decisions and evidence
 
 - [x] 1.1 Requirements captured from the owner (2026-12-05); current cooldown/Hub/Discord behaviour read in code.
-- [ ] 1.2 Owner answers K1-K6 (tolerance, who may enter and who is responsible, self-edit window, bot-observed display, time zone, escalation).
+- [x] 1.2a K1 answered and final (2026-12-05): tolerance 2 minutes, soft warning over 2 to 10 minutes, hard conflict over 10 minutes.
+- [ ] 1.2b Owner answers K2-K6 (who may enter and who is responsible, self-edit window, bot-observed display, time zone, escalation).
 - [ ] 1.3 Permissions `confirm_tower_repair` agreed together with B2.
 
 ## 2. Implementation (after approval, after `fix-tower-episodes-and-kd` effective status)

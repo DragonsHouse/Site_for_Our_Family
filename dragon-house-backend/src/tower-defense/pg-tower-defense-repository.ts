@@ -383,16 +383,15 @@ export class PgTowerDefenseRepository implements TowerDefenseRepository {
     try {
       await client.query('begin');
       await client.query("select pg_advisory_xact_lock(hashtext('dragon-house:tower-guard-reconciliation'))");
-      const kdReminderCandidates: TowerKdReminderCandidate[] = [];
       for (const signal of input.signals) {
         const towerId = await upsertTowerGuardTower(client, signal, input.now);
         await upsertTowerGuardDefense(client, signal, towerId, input.systemActorFamilyMemberId, input.now);
-        const reminder = await upsertTowerCooldownState(client, signal, towerId, input.kdReminderIntervalSeconds, input.now);
-        if (reminder) kdReminderCandidates.push(reminder);
+        await upsertTowerCooldownState(client, signal, towerId, input.now);
       }
       const closedStaleCount = input.closeStale
         ? await closeStaleTowerGuardDefenses(client, input.signals, input.now)
         : 0;
+      const kdReminderCandidates = await queryKdReminderCandidates(client, input.now, input.kdReminderIntervalSeconds);
       await client.query('commit');
       return { processedCount: input.signals.length, closedStaleCount, kdReminderCandidates };
     } catch (error) {
@@ -401,6 +400,10 @@ export class PgTowerDefenseRepository implements TowerDefenseRepository {
     } finally {
       client.release();
     }
+  }
+
+  async listKdReminderCandidates(input: { now: string; intervalSeconds: number }): Promise<TowerKdReminderCandidate[]> {
+    return queryKdReminderCandidates(this.pool, input.now, input.intervalSeconds);
   }
 
   async recordTowerKdReminderDelivery(input: TowerKdReminderDeliveryInput): Promise<void> {
@@ -701,16 +704,11 @@ async function upsertTowerCooldownState(
   client: pg.PoolClient,
   signal: TowerGuardImportSignal,
   towerId: string,
-  reminderIntervalSeconds: number,
   now: string,
-): Promise<TowerKdReminderCandidate | null> {
+): Promise<void> {
   const cooldownStatus = cooldownState(signal, now);
   const missingConditionKey = cooldownStatus === 'current' ? null : `${towerId}:${cooldownStatus}:${signal.cooldownAt ?? 'none'}`;
-  const result = await client.query<{
-    should_remind: boolean;
-    tower_code: string;
-    tower_name: string;
-  }>(
+  await client.query(
     `insert into family_tower_cooldown_states
        (tower_id, cooldown_at, cooldown_status, source, source_channel_id, source_message_id,
         source_author_id, missing_condition_key, reminder_cycle_resolved_at, metadata, created_at, updated_at)
@@ -735,17 +733,7 @@ async function upsertTowerCooldownState(
        updated_at = excluded.updated_at
      where family_tower_cooldown_states.source <> 'hub'
        and (family_tower_cooldown_states.metadata->>'lastDiscordMessageAt' is null
-         or excluded.metadata->>'lastDiscordMessageAt' >= family_tower_cooldown_states.metadata->>'lastDiscordMessageAt')
-     returning
-       cooldown_status <> 'current'
-       and missing_condition_key is not null
-       and (
-         last_kd_reminder_at is null
-         or (reminder_cycle_resolved_at is not null and reminder_cycle_resolved_at > last_kd_reminder_at)
-         or last_kd_reminder_at <= $8::timestamptz - ($10::text || ' seconds')::interval
-       ) as should_remind,
-       $11::text as tower_code,
-       $12::text as tower_name`,
+         or excluded.metadata->>'lastDiscordMessageAt' >= family_tower_cooldown_states.metadata->>'lastDiscordMessageAt')`,
     [
       towerId,
       signal.cooldownAt,
@@ -760,20 +748,51 @@ async function upsertTowerCooldownState(
         cooldownNeedsUpdate: signal.cooldownNeedsUpdate,
         lastDiscordMessageAt: signal.messageEditedAt ?? signal.messageCreatedAt,
       }),
-      reminderIntervalSeconds,
-      signal.towerCode,
-      signal.towerName,
     ],
   );
-  const row = result.rows[0];
-  if (!row?.should_remind || !missingConditionKey || cooldownStatus === 'current') return null;
-  return {
-    towerId,
-    towerName: row.tower_name,
+}
+
+type KdReminderRow = {
+  tower_id: string;
+  tower_code: string;
+  name: string;
+  cooldown_at: Date | null;
+  reason: 'missing' | 'stale';
+};
+
+/**
+ * One source-independent pass over every active tower that has a cooldown record. A tower is due when its effective
+ * status is not current (no time, a bot card that asked for an update, or an end time that has passed) and the existing
+ * deduplication allows it: never reminded, or a new cycle began after the last reminder, or the interval elapsed.
+ * Read-only: delivery bookkeeping is written by `recordTowerKdReminderDelivery`.
+ */
+async function queryKdReminderCandidates(
+  db: Pick<pg.Pool, 'query'>,
+  now: string,
+  intervalSeconds: number,
+): Promise<TowerKdReminderCandidate[]> {
+  const result = await db.query<KdReminderRow>(
+    `select t.id as tower_id, t.tower_code, t.name, c.cooldown_at,
+            case when c.cooldown_at is null or c.cooldown_status = 'missing' then 'missing' else 'stale' end as reason
+     from family_tower_cooldown_states c
+     join family_towers t on t.id = c.tower_id
+     where t.is_active
+       and (c.cooldown_at is null or c.cooldown_status = 'missing' or c.cooldown_at <= $1::timestamptz)
+       and (
+         c.last_kd_reminder_at is null
+         or (c.reminder_cycle_resolved_at is not null and c.reminder_cycle_resolved_at > c.last_kd_reminder_at)
+         or c.last_kd_reminder_at <= $1::timestamptz - ($2::text || ' seconds')::interval
+       )
+     order by t.tower_code asc, t.id asc`,
+    [now, intervalSeconds],
+  );
+  return result.rows.map((row) => ({
+    towerId: row.tower_id,
+    towerName: row.name,
     towerCode: row.tower_code,
-    reason: cooldownStatus,
-    missingConditionKey,
-  };
+    reason: row.reason,
+    missingConditionKey: `${row.tower_id}:${row.reason}:${iso(row.cooldown_at) ?? 'none'}`,
+  }));
 }
 
 function cooldownState(signal: TowerGuardImportSignal, now: string): 'current' | 'stale' | 'missing' {

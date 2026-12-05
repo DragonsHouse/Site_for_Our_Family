@@ -37,7 +37,8 @@ This change handles only (2) and its entries; (1) and (3) are in `redesign-quant
 Let `current` be the latest confirmed entry whose `ends_at` is still relevant (not ended more than a grace period ago) and `new` the incoming entry.
 - `|new.ends_at − current.ends_at| ≤ tolerance` → **duplicate**: stored as `duplicate_of current`, no new period, optional "confirmed by a second person" counter. Idempotent.
 - Otherwise **conflict**: `new.status = conflicting`; `current` is unchanged; a warning is created; managers resolve it (D5).
-- Tolerance is the setting `kd_time_tolerance_seconds`. **Not approved**; until the owner sets it the safe default is `0` (only identical times count as duplicates, every difference is surfaced). Recommendation: start small (a few minutes) and tune from real use.
+- **Approved by the owner (2026-12-05), final:** tolerance `kd_time_tolerance_seconds` = **120** (2 minutes). Difference ≤ 2 minutes is the same fact (duplicate); **over 2 and up to 10 minutes** (`kd_hard_conflict_seconds` = 600) is a **soft warning**; **over 10 minutes** is a **hard conflict requiring review**. Both thresholds stay configurable settings with these defaults.
+- Soft warning: the earlier confirmed entry stays current, both people see "Для цієї вежі вже внесено КД до ГГ:ХХ… Ваш час відрізняється на N хв" with keep / replace / mark as error; no urgent escalation. Hard conflict: the earlier confirmed entry stays current, managers are warned and must decide, and no reminders start from the unconfirmed time. The detailed wording lives in `docs/decisions/quant-blocking-questions-and-proposals.md`, section 1.
 - Different authors or sources are treated the same; the warning names both.
 - If `current` does not exist the first confirmed entry becomes current.
 
@@ -88,7 +89,7 @@ PostgreSQL, parallel and sequential: duplicate within tolerance (no new row curr
 
 ## Open Questions (owner)
 
-- **K1.** Initial `kd_time_tolerance_seconds` (not approved; default 0 until set).
+- **K1 (closed 2026-12-05).** Tolerance 2 minutes, soft warning over 2 to 10 minutes, hard conflict over 10 minutes; approved and final.
 - **K2.** Who may enter a КД (permission) and who is the "responsible manager" (role, named people per tower, both)?
 - **K3.** Self-edit window length and whether others may edit another person's entry.
 - **K4.** May a bot-observed time be shown as the current КД when nothing is confirmed (marked unconfirmed), and should it trigger reminders?
