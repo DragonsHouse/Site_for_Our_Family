@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { dropDatabaseAfterSessionsClose } from '../test/drop-database.js';
 import { createTestConfig } from '../test/test-config.js';
 import {
   assertConnectedE2eDatabase,
@@ -45,8 +46,12 @@ describePg('E2E database guard on a real PostgreSQL server', () => {
     }
   });
 
+  // pg-pool resolves `pool.end()` before the server session is gone; see src/test/drop-database.ts for the race,
+  // the bounded wait and why `with (force)` stays as the fallback.
+  const dropDatabase = (name: string) => dropDatabaseAfterSessionsClose(admin, name);
+
   afterAll(async () => {
-    for (const name of created) await admin.query(`drop database if exists "${name}" with (force)`);
+    for (const name of created) await dropDatabase(name);
     await admin.end();
   });
 
@@ -147,7 +152,7 @@ describePg('E2E database guard on a real PostgreSQL server', () => {
   });
 
   it('assertConnectedE2eDatabase accepts a verified disposable database once the lookalike is gone', async () => {
-    await admin.query(`drop database if exists "${devLikeName}" with (force)`);
+    await dropDatabase(devLikeName);
     const others = (await factsFor(probeName)).otherDatabases.filter((name) => name !== 'postgres' && !/(e2e|test)/iu.test(name));
     if (others.length > 0) return; // the shared cluster holds a real database: refusing is the correct outcome, covered above
     const databaseUrl = urlFor(probeName);
