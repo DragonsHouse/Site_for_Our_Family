@@ -1,6 +1,6 @@
 # M2/M3: точний scope і тестовий план (до реалізації)
 
-Статус: **план, код не змінювався.** Реалізація потребує окремого погодження власника. OpenSpec: `openspec/changes/harden-runtime-shutdown-and-discord-health`. Основа: `main` після PR #2.
+Статус: **реалізовано** (власник погодив 2026-12-05) у гілці `fix/runtime-shutdown-and-discord-health`; нижче початковий план. Відхилення від плану: `registerDatabaseShutdown` перейменовано на `createDatabaseCloser` (функція більше нічого не реєструє); крок shutdown, що перевищив ліміт, не змінює код виходу (лише спрацювання сторожа дає 1); фатальні обробники `uncaughtException`/`unhandledRejection` тепер через `process.on`, щоб повторна помилка під час shutdown не обривала його. OpenSpec: `openspec/changes/harden-runtime-shutdown-and-discord-health`. Основа: `main` після PR #2.
 
 ## 1. Що саме виправляємо (перевірено читанням коду)
 

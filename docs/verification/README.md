@@ -40,7 +40,7 @@
 
 ## Файли
 
-- `run-safe.ps1` — launcher; `run-real-e2e.ps1` — Playwright real-backend; `e2e-b1.mjs` — харнес реального процесу backend (health, примусова async-помилка, fatal exit); `f8-probe.mjs` — експеримент F8 для міграційного раннера.
+- `run-safe.ps1` — launcher; `run-real-e2e.ps1` — Playwright real-backend; `e2e-b1.mjs` — харнес реального процесу backend (health, примусова async-помилка, fatal exit); `f8-probe.mjs` — експеримент F8 для міграційного раннера; `shutdown-m2.mjs` — перевірка реального процесу backend для M2/M2b (SIGTERM і фатальна помилка, у тому числі із завислим клієнтом пулу; запускати лише через `run-safe.ps1`, порт 58247, Discord вимкнено; SIGTERM на Windows емулюється подією в процесі).
 
 Шляхи всередині скриптів вказують на `%TEMP%\dh-pg16-e2e`; змініть `$root`, якщо кластер деінде.
 
