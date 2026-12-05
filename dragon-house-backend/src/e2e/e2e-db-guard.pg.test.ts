@@ -45,8 +45,24 @@ describePg('E2E database guard on a real PostgreSQL server', () => {
     }
   });
 
+  // pg-pool resolves `pool.end()` without waiting for the server session to disappear. A forced DROP DATABASE issued
+  // right after it can terminate a backend whose client already lost its error listener, which surfaces as an
+  // uncaught 57P01 ("terminating connection due to administrator command") and fails the whole vitest run.
+  // So wait for the sessions to vanish first; `with (force)` stays only as the fallback for a stuck session.
+  async function dropDatabase(name: string) {
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      const { rows } = await admin.query<{ sessions: number }>(
+        'select count(*)::int as sessions from pg_stat_activity where datname = $1',
+        [name],
+      );
+      if ((rows[0]?.sessions ?? 0) === 0) break;
+      await new Promise<void>((resolve) => setTimeout(resolve, 50));
+    }
+    await admin.query(`drop database if exists "${name}" with (force)`);
+  }
+
   afterAll(async () => {
-    for (const name of created) await admin.query(`drop database if exists "${name}" with (force)`);
+    for (const name of created) await dropDatabase(name);
     await admin.end();
   });
 
@@ -147,7 +163,7 @@ describePg('E2E database guard on a real PostgreSQL server', () => {
   });
 
   it('assertConnectedE2eDatabase accepts a verified disposable database once the lookalike is gone', async () => {
-    await admin.query(`drop database if exists "${devLikeName}" with (force)`);
+    await dropDatabase(devLikeName);
     const others = (await factsFor(probeName)).otherDatabases.filter((name) => name !== 'postgres' && !/(e2e|test)/iu.test(name));
     if (others.length > 0) return; // the shared cluster holds a real database: refusing is the correct outcome, covered above
     const databaseUrl = urlFor(probeName);
