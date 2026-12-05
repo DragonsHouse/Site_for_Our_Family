@@ -42,10 +42,26 @@ Facts verified on 2026-12-05 (PostgreSQL 16.16, 35 migrations applied): 51 domai
 - Frontend local storage keys collide between projects → namespace keys by `project_id` (Quant data lives in IndexedDB and is not touched).
 - Accidental mixing in reports (treasury totals) → every aggregate takes a project; add tests that fail when a second project is present.
 
+## Owner decisions of 2026-12-05 (approved architecture direction; schema not yet approved)
+
+- One Dragon House, one shared core, **one Discord server, two projects: Quant and NJ.** (Supersedes the earlier recommendation "one guild = one project"; the spec now maps **channels** and entities to projects.)
+- First login: the member chooses Quant, NJ or both; changeable later. Family profile and family rank are shared; game characters, ids, project join date, quests and finances are per project. The personal cabinet has a section per project. The family Discord rank is shared; a Quant/NJ label in the profile or nickname is an optional setting.
+- Quant and NJ accounting are fully isolated (no automatic transfers). Quests differ per project. Quant towers never appear in NJ (project feature declaration).
+- NJ has a separate quest bot that might be integrated: **research only after the code or access is provided and the right to use it is verified.** Nothing is installed or run before that.
+
+### Discord with one server and two projects (decision 8 revised)
+Project resolution order: (1) the project that owns the entity named in a button or command (quest, tower activity); (2) otherwise the project that owns the channel (`game_project_discord_settings.channel_id` unique); (3) otherwise reject. Roles and the family rank stay shared; project-specific roles (for example repair responsible, quest notifications) are mapped per project. Settings table becomes `(project_id, kind, channel_id | role_id)` with a unique constraint on channel/role per kind across the guild.
+
+### Existing data
+All current project-dependent rows are assigned to a default project during the backfill. **Which project (Quant or NJ) the current data belongs to is an open owner question (M-1).**
+
+### UI architecture
+See `docs/design/multi-project-quant-nj.md`: onboarding step, project switcher always visible, per-project route prefix, per-project cabinet sections, storage keys namespaced by project, Quant-only navigation entries from the project's declared features.
+
 ## Open Questions (owner decisions)
 
 - Are news/rules/recruitment shared across projects or per project?
 - Is a member's family rank global, or can a member hold different ranks per project? (Proposed: global family rank, per-project game rank.)
-- May the treasury ever transfer between projects? (Proposed: no; any transfer is an explicit, audited, two-sided entry.)
-- Can one Discord guild serve two projects? (Proposed: no; guild → exactly one project.)
+- ~~May the treasury ever transfer between projects?~~ Answered: accounting is fully isolated; no automatic transfers. Whether a manual, audited transfer may ever exist is still open (M-2).
+- ~~Can one Discord guild serve two projects?~~ Answered: yes, one server serves Quant and NJ (channels map to projects).
 - Who may create/archive projects? (Proposed: owner only.)

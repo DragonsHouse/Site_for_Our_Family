@@ -16,6 +16,13 @@ See proposal.md for the experiment. `src/db/migrations.ts` calls `client.query('
 3. **Guard for the future.** A test lists migration files with version > the latest known (`034`) and fails when they contain top-level transaction control statements.
 4. **Verification** on a throwaway cluster: re-run the four experiment cases; run all 35 real migrations from scratch and compare the resulting schema (`pg_dump --schema-only`) before and after the change.
 
+5. **F11 (line endings).** Compute two hashes when verifying an applied migration: of the text as read and of the same text with CRLF normalised to LF; accept the migration if the stored checksum equals either. Record the LF-normalised hash for new migrations. A `.gitattributes` rule (`*.sql text eol=lf`) is added only after confirming it does not change the stored checksums of the 35 applied migrations in any environment that has them. Alternative rejected: rewriting stored checksums (touches applied state).
+6. **Concurrent starts.** Take `pg_advisory_lock` around the whole apply loop so two instances cannot migrate simultaneously (also removes the test race at its source; the test side is `stabilize-postgres-test-setup`).
+
+## Verification plan (F8, F11)
+
+On a throwaway PostgreSQL 16 cluster: (a) the four experiment cases of `f8-probe.mjs` (success, fail before own COMMIT, fail after own COMMIT, control) all leave no partial schema and no record; (b) all 35 real migrations from scratch produce an identical `pg_dump --schema-only` before and after the change; (c) a database migrated from CRLF files and one from LF files both pass `db:migrate:status` after the change; (d) checksums of the 35 applied migrations are unchanged; (e) a guard test rejects top-level `BEGIN/COMMIT` in any migration newer than `034`; (f) two runner processes started together apply each migration once; (g) mutation: remove the neutralisation → case C must fail.
+
 ## Risks / Trade-offs
 
 - A statement that cannot run inside a transaction would now fail → test scans all files; none expected.

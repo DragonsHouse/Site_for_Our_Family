@@ -7,6 +7,10 @@ This is a planning change: nothing here is implemented. Implementation starts on
 - [ ] 1.1 Owner answers the open questions in design.md (shared vs per-project news/rules, family vs game rank, cross-project transfers, guild-to-project cardinality, who creates projects); record them in `docs/DECISIONS.md`.
 - [ ] 1.2 B1 approved and merged; B2 (rights hierarchy) and B3 (payout integrity) specs reviewed for a project dimension. Verify by linking the archived changes.
 
+- [x] 1.3a M-1 answered 2026-12-05: all current data belongs to Quant. **Whole change deferred until Quant is stabilised; nothing below is started.**
+- [ ] 1.3 Owner answers M-2 (manual transfers), and decides whether news/rules are shared; supply or decline the NJ quest bot code (licence check first).
+- [x] 1.4 ERD, migration strategy and UI architecture drafted in `docs/design/multi-project-quant-nj.md` (design only, nothing applied).
+
 ## 2. Schema expansion (new migration files only, applied files are never edited)
 
 - [ ] 2.1 Migration: `game_projects`, `family_member_project_profiles`, `game_project_discord_settings`, default project row. Verify on a throwaway cluster: `db:migrate`, `db:verify`, checksum of earlier migrations unchanged.
@@ -23,6 +27,8 @@ This is a planning change: nothing here is implemented. Implementation starts on
 ## 4. Contract step
 
 - [ ] 4.1 Migration: `NOT NULL`, composite FKs, project-scoped uniques; drop conflicting global uniques. Verify with `db:verify` and the full PostgreSQL suite.
+
+- [ ] 4.2 Onboarding data model: first-login choice, project membership status (active/left), per-project profile fields; tests for adding and leaving a project without losing history.
 
 ## 5. Frontend
 
