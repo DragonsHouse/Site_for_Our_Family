@@ -148,6 +148,108 @@ describe('TowerDefenseService', () => {
     expect(defenses.items.find((item) => item.externalId === 'tower:51')?.status).toBe('active');
   });
 
+  it.each(['completed', 'cancelled'] as const)('never reopens a terminal Discord defense (%s)', async (terminalStatus) => {
+    const imported = defense();
+    imported.status = terminalStatus;
+    imported.result = terminalStatus === 'completed' ? 'defended' : 'cancelled';
+    imported.externalSource = 'discord_tower_guard';
+    imported.externalId = 'tower:50';
+    imported.discord.syncedAt = now;
+    imported.metadata = { lastDiscordMessageAt: now };
+    const service = serviceWith([imported]);
+
+    await service.reconcileExternalTowerGuardSignals([towerSignal(50, { messageCreatedAt: '2026-08-12T12:00:00.000Z' })], {
+      systemActorFamilyMemberId: 'owner-id',
+      confidence: 'complete',
+    }, new Date('2026-08-12T12:01:00.000Z'));
+
+    const latest = (await service.listDefenses({ status: 'all' }, ownerAuth)).items.find((item) => item.externalId === 'tower:50');
+    expect(latest).toMatchObject({ status: terminalStatus, result: imported.result });
+  });
+
+  it('ignores older Discord messages and preserves newer Hub edits', async () => {
+    const imported = defense();
+    imported.status = 'gathering';
+    imported.externalSource = 'discord_tower_guard';
+    imported.externalId = 'tower:50';
+    imported.discord.syncedAt = '2026-08-12T10:30:00.000Z';
+    imported.updatedAt = '2026-08-12T10:31:00.000Z';
+    imported.metadata = { lastDiscordMessageAt: '2026-08-12T10:20:00.000Z' };
+    const service = serviceWith([imported]);
+
+    await service.reconcileExternalTowerGuardSignals([towerSignal(50, { messageCreatedAt: '2026-08-12T10:25:00.000Z' })], {
+      systemActorFamilyMemberId: 'owner-id',
+      confidence: 'complete',
+    }, new Date('2026-08-12T10:32:00.000Z'));
+
+    const latest = (await service.listDefenses({ status: 'all' }, ownerAuth)).items.find((item) => item.externalId === 'tower:50');
+    expect(latest).toMatchObject({ status: 'gathering', description: 'Hold the tower' });
+  });
+
+  it('does not close a defense newer than an otherwise complete stale snapshot', async () => {
+    const imported = defense();
+    imported.status = 'active';
+    imported.externalSource = 'discord_tower_guard';
+    imported.externalId = 'tower:50';
+    imported.discord.syncedAt = '2026-08-12T12:20:00.000Z';
+    imported.updatedAt = '2026-08-12T12:20:00.000Z';
+    imported.metadata = { lastDiscordMessageAt: '2026-08-12T12:10:00.000Z' };
+    const service = serviceWith([imported]);
+
+    const result = await service.reconcileExternalTowerGuardSignals([towerSignal(51, { messageCreatedAt: '2026-08-12T11:30:00.000Z' })], {
+      systemActorFamilyMemberId: 'owner-id',
+      confidence: 'complete',
+    }, new Date('2026-08-12T12:30:00.000Z'));
+
+    expect(result.closedStaleCount).toBe(0);
+    expect((await service.listDefenses({ status: 'all' }, ownerAuth)).items.find((item) => item.externalId === 'tower:50')?.status).toBe('active');
+  });
+
+  it('preserves a Hub-owned cooldown when reconciling Discord signals', async () => {
+    const existingTower = tower();
+    existingTower.cooldownState = {
+      towerId,
+      cooldownAt: '2026-08-12T15:00:00.000Z',
+      cooldownStatus: 'current',
+      source: 'hub',
+      sourceChannelId: null,
+      sourceMessageId: null,
+      sourceAuthorId: 'owner-id',
+      missingConditionKey: null,
+      lastKdReminderAt: null,
+      lastKdReminderReason: null,
+      lastKdReminderResult: null,
+      lastKdReminderError: null,
+      reminderCycleResolvedAt: null,
+      metadata: { manual: true },
+      updatedAt: '2026-08-12T10:00:00.000Z',
+    };
+    const service = serviceWith([], existingTower);
+
+    await service.reconcileExternalTowerGuardSignals([towerSignal(50)], {
+      systemActorFamilyMemberId: 'owner-id',
+      confidence: 'complete',
+    }, new Date('2026-08-12T11:00:00.000Z'));
+
+    const listedTowers = await service.listTowers(ownerAuth);
+    expect(listedTowers.items.find((item) => item.id === towerId)?.cooldownState).toMatchObject({
+      source: 'hub',
+      cooldownAt: '2026-08-12T15:00:00.000Z',
+    });
+  });
+
+  it('keeps Discord retries and concurrent reconciliation idempotent', async () => {
+    const service = serviceWith([]);
+    await Promise.all(Array.from({ length: 5 }, () => service.reconcileExternalTowerGuardSignals([towerSignal(50)], {
+      systemActorFamilyMemberId: 'owner-id',
+      confidence: 'complete',
+      kdReminderIntervalSeconds: 3600,
+    }, new Date(now))));
+
+    const imported = (await service.listDefenses({ status: 'all' }, ownerAuth)).items.filter((item) => item.externalId === 'tower:50');
+    expect(imported).toHaveLength(1);
+  });
+
   it('creates one KD reminder candidate for missing KD and suppresses duplicate polls', async () => {
     const service = serviceWith();
     const first = await service.reconcileExternalTowerGuardSignals([towerSignal(50)], {
@@ -202,8 +304,8 @@ describe('TowerDefenseService', () => {
   });
 });
 
-function serviceWith() {
-  return new TowerDefenseService(new MemoryTowerDefenseRepository([tower()], [defense()], [memberId, commanderId, 'owner-id'], [roster()]));
+function serviceWith(defenses: TowerDefenseRecord[] = [defense()], existingTower = tower()) {
+  return new TowerDefenseService(new MemoryTowerDefenseRepository([existingTower], defenses, [memberId, commanderId, 'owner-id'], [roster()]));
 }
 
 function tower(): TowerRecord {

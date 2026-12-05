@@ -168,6 +168,29 @@ describe('DiscordOrchestrationService', () => {
     expect(towerDefenseService.respond).toHaveBeenCalledTimes(1);
   });
 
+  it('atomically claims duplicate concurrent interactions before domain mutation', async () => {
+    const { service, towerDefenseService } = await buildService();
+    const request = {
+      interactionId: 'interaction-concurrent-repeat',
+      guildId,
+      channelId,
+      discordUserId,
+      customId: 'dh:t:respond:00000000-0000-4000-8000-000000000002:confirmed',
+    };
+    let releaseMutation!: () => void;
+    towerDefenseService.respond.mockImplementation(() => new Promise<void>((resolve) => { releaseMutation = resolve; }));
+
+    const first = service.handleInteraction(request);
+    await vi.waitFor(() => expect(towerDefenseService.respond).toHaveBeenCalledTimes(1));
+    const concurrent = await service.handleInteraction(request);
+    releaseMutation();
+    const completed = await first;
+
+    expect(completed.ok).toBe(true);
+    expect(concurrent).toMatchObject({ ok: false, code: 'DISCORD_ACTION_IN_PROGRESS' });
+    expect(towerDefenseService.respond).toHaveBeenCalledTimes(1);
+  });
+
   it('upserts Family Event response through the event domain service', async () => {
     const { service, familyEventService } = await buildService();
 

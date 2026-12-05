@@ -1,9 +1,10 @@
-import { Router } from 'express';
+import type { Router } from 'express';
+import { createAsyncRouter } from '../http/async-router.js';
 import { requireFutureFamilyHubAuth } from '../middleware/auth-placeholder.js';
 import type { DiscordService } from '../discord/discord-service.js';
 
 export function createDiscordRouter(discordService: DiscordService): Router {
-  const router = Router();
+  const router = createAsyncRouter();
 
   router.get('/discord/config/public', (_request, response) => {
     response.json(discordService.getPublicConfig());

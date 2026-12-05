@@ -17,6 +17,7 @@ import type { DiscordCommandOptionValue, DiscordCommandRequest, DiscordMessagePa
 import type { DiscordInteractionRequest, DiscordInteractionResponse } from './orchestration-models.js';
 import { aggregateDiscordQuestAuditMessages, parseDiscordQuestMessage } from './quest-message-parser.js';
 import { parseDiscordTowerGuardMessage, type ExternalTowerGuardSignal } from './tower-message-parser.js';
+import { createLogger, type AppLogger } from '../logging/logger.js';
 
 const requiredChannelPermissions = [
   { name: 'ViewChannel', flag: PermissionFlagsBits.ViewChannel },
@@ -53,6 +54,12 @@ type DiscordServiceState = {
   lastError: string | null;
 };
 
+type ReplyableInteraction = {
+  id: string;
+  deferReply(options: { ephemeral: true }): Promise<unknown>;
+  editReply(options: import('discord.js').InteractionEditReplyOptions): Promise<unknown>;
+};
+
 export class DiscordService implements DiscordMessageTransport {
   private readonly client: Client;
 
@@ -60,7 +67,12 @@ export class DiscordService implements DiscordMessageTransport {
 
   private state: DiscordServiceState;
 
+  private readonly logger: AppLogger;
+
+  private readonly processedInteractionIds = new Set<string>();
+
   constructor(private readonly config: AppConfig) {
+    this.logger = createLogger(config);
     this.disabled = !isDiscordConfigComplete(config);
     this.state = {
       status: this.disabled ? 'not_configured' : 'configured',
@@ -69,6 +81,26 @@ export class DiscordService implements DiscordMessageTransport {
     };
     this.client = new Client({
       intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildMembers, GatewayIntentBits.MessageContent],
+    });
+    this.client.on(Events.ClientReady, () => {
+      this.state = { status: 'connected', lastConnectedAt: new Date().toISOString(), lastError: null };
+      this.logger.info('discord_gateway_connected');
+    });
+    this.client.on(Events.ShardDisconnect, (_event, shardId) => {
+      this.state = { ...this.state, status: 'error', lastError: 'Discord gateway disconnected' };
+      this.logger.warn('discord_gateway_disconnected', { shardId });
+    });
+    this.client.on(Events.ShardReconnecting, (shardId) => {
+      this.state = { ...this.state, status: 'connecting', lastError: null };
+      this.logger.info('discord_gateway_reconnecting', { shardId });
+    });
+    this.client.on(Events.ShardReady, (shardId) => {
+      this.state = { status: 'connected', lastConnectedAt: new Date().toISOString(), lastError: null };
+      this.logger.info('discord_gateway_shard_ready', { shardId });
+    });
+    this.client.on(Events.Error, (error) => {
+      this.state = { ...this.state, status: 'error', lastError: 'Discord gateway error' };
+      this.logger.error('discord_gateway_error', { errorType: error.name });
     });
   }
 
@@ -123,7 +155,8 @@ export class DiscordService implements DiscordMessageTransport {
         lastConnectedAt: new Date().toISOString(),
         lastError: null,
       };
-    } catch {
+    } catch (error) {
+      this.logger.error('discord_gateway_connect_failed', { errorType: error instanceof Error ? error.name : 'UnknownError' });
       this.state = {
         ...this.state,
         status: 'error',
@@ -137,7 +170,7 @@ export class DiscordService implements DiscordMessageTransport {
     this.client.on('interactionCreate', async (interaction) => {
       if (!interaction.isButton() || !interaction.guildId || !interaction.channelId) return;
       if (!interaction.customId.startsWith('dh:')) return;
-      await interaction.deferReply({ ephemeral: true });
+      if (!this.rememberInteraction(interaction.id) || !(await this.safeDeferReply(interaction))) return;
       try {
         const result = await handler({
           interactionId: interaction.id,
@@ -147,9 +180,13 @@ export class DiscordService implements DiscordMessageTransport {
           discordUserId: interaction.user.id,
           customId: interaction.customId,
         });
-        await interaction.editReply({ content: result.content });
-      } catch {
-        await interaction.editReply({
+        await this.safeEditReply(interaction, { content: result.content });
+      } catch (error) {
+        this.logger.error('discord_button_interaction_handler_failed', {
+          interactionId: interaction.id,
+          errorType: error instanceof Error ? error.name : 'UnknownError',
+        });
+        await this.safeEditReply(interaction, {
           content: 'Не вдалося обробити дію в Dragon House Hub. Спробуй ще раз або звернися до старших.',
         });
       }
@@ -159,10 +196,20 @@ export class DiscordService implements DiscordMessageTransport {
   registerCommandInteractionHandler(handler: (request: DiscordCommandRequest) => Promise<DiscordInteractionResponse>): void {
     this.client.on('interactionCreate', async (interaction) => {
       if (!interaction.isChatInputCommand() || interaction.commandName !== 'dragon' || !interaction.guildId) return;
-      await interaction.deferReply({ ephemeral: true });
-      const subcommand = interaction.options.getSubcommand(true);
+      if (!this.rememberInteraction(interaction.id) || !(await this.safeDeferReply(interaction))) return;
+      let subcommand: string;
+      try {
+        subcommand = interaction.options.getSubcommand(true);
+      } catch (error) {
+        this.logger.warn('discord_command_interaction_invalid', {
+          interactionId: interaction.id,
+          errorType: error instanceof Error ? error.name : 'UnknownError',
+        });
+        await this.safeEditReply(interaction, { content: 'Не вдалося розібрати команду. Спробуйте ще раз.' });
+        return;
+      }
       if (!isDragonSubcommand(subcommand)) {
-        await interaction.editReply({
+        await this.safeEditReply(interaction, {
           content: 'Ця Discord-команда ще не підтримується Dragon House Hub.',
         });
         return;
@@ -181,13 +228,57 @@ export class DiscordService implements DiscordMessageTransport {
               ?.options?.map((option) => [option.name, normalizeOptionValue(option.value)]) ?? [],
           ),
         });
-        await interaction.editReply({ content: result.content });
-      } catch {
-        await interaction.editReply({
+        await this.safeEditReply(interaction, { content: result.content });
+      } catch (error) {
+        this.logger.error('discord_command_interaction_handler_failed', {
+          interactionId: interaction.id,
+          errorType: error instanceof Error ? error.name : 'UnknownError',
+        });
+        await this.safeEditReply(interaction, {
           content: 'Не вдалося виконати Discord-команду в Dragon House Hub. Спробуй ще раз або звернися до старших.',
         });
       }
     });
+  }
+
+  private rememberInteraction(interactionId: string): boolean {
+    if (this.processedInteractionIds.has(interactionId)) {
+      this.logger.warn('discord_interaction_duplicate_ignored', { interactionId });
+      return false;
+    }
+    this.processedInteractionIds.add(interactionId);
+    if (this.processedInteractionIds.size > 4096) {
+      const oldestId = this.processedInteractionIds.values().next().value as string | undefined;
+      if (oldestId) this.processedInteractionIds.delete(oldestId);
+    }
+    return true;
+  }
+
+  private async safeDeferReply(interaction: ReplyableInteraction): Promise<boolean> {
+    try {
+      await interaction.deferReply({ ephemeral: true });
+      return true;
+    } catch (error) {
+      this.logger.warn('discord_interaction_acknowledgement_failed', {
+        interactionId: interaction.id,
+        errorType: error instanceof Error ? error.name : 'UnknownError',
+      });
+      return false;
+    }
+  }
+
+  private async safeEditReply(
+    interaction: ReplyableInteraction,
+    options: import('discord.js').InteractionEditReplyOptions,
+  ): Promise<void> {
+    try {
+      await interaction.editReply(options);
+    } catch (error) {
+      this.logger.warn('discord_interaction_response_edit_failed', {
+        interactionId: interaction.id,
+        errorType: error instanceof Error ? error.name : 'UnknownError',
+      });
+    }
   }
 
   async disconnect(): Promise<void> {

@@ -80,7 +80,7 @@ export class DiscordTowerGuardAutoSyncService {
       });
     } catch (error) {
       this.logger.error('discord_tower_guard_auto_sync_failed', {
-        message: error instanceof Error ? error.message : 'unknown',
+        errorType: error instanceof Error ? error.name : 'UnknownError',
       });
     } finally {
       this.running = false;
@@ -132,11 +132,11 @@ export class DiscordTowerGuardAutoSyncService {
           towerId: candidate.towerId,
           result: 'failed',
           reason,
-          error: error instanceof Error ? error.message : 'unknown',
+          error: 'discord_delivery_failed',
         }, now);
         this.logger.warn('discord_tower_kd_reminder_failed', {
           towerId: candidate.towerId,
-          message: error instanceof Error ? error.message : 'unknown',
+          errorType: error instanceof Error ? error.name : 'UnknownError',
         });
       }
     }

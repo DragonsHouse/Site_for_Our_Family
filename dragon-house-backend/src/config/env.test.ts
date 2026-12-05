@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  assertSafeTestDatabase,
   configuredChannelNames,
   getMissingDiscordConfig,
   loadConfig,
@@ -7,6 +8,33 @@ import {
   requireDatabaseUrl,
   validateProductionConfig,
 } from './env.js';
+
+describe('test database safety', () => {
+  it('accepts a loopback database whose name marks it as a test database', () => {
+    expect(() => assertSafeTestDatabase('test', 'postgresql://u:p@127.0.0.1:5432/dragon_house_test')).not.toThrow();
+    expect(() => assertSafeTestDatabase('test', 'postgresql://u:p@localhost:57183/dragon_house_e2e')).not.toThrow();
+  });
+
+  it('refuses a remote host under NODE_ENV=test', () => {
+    expect(() => assertSafeTestDatabase('test', 'postgresql://u:p@db.example:5432/dragon_house_test')).toThrow('not loopback');
+  });
+
+  it('refuses a database name without test/e2e under NODE_ENV=test (e.g. the development database)', () => {
+    expect(() => assertSafeTestDatabase('test', 'postgresql://u:p@127.0.0.1:5433/dragon_house')).toThrow('does not contain');
+  });
+
+  it('does not restrict development or an unset URL', () => {
+    expect(() => assertSafeTestDatabase('development', 'postgresql://u:p@db.example:5432/dragon_house')).not.toThrow();
+    expect(() => assertSafeTestDatabase('test', undefined)).not.toThrow();
+    expect(() => assertSafeTestDatabase('test', '')).not.toThrow();
+  });
+
+  it('makes loadConfig fail closed when a development .env URL leaks into a test run', () => {
+    expect(() =>
+      loadConfig({ NODE_ENV: 'test', DATABASE_URL: 'postgresql://dragon_house:x@127.0.0.1:5433/dragon_house' }),
+    ).toThrow('NODE_ENV=test refuses');
+  });
+});
 
 describe('env config', () => {
   it('uses disabled Discord mode when secrets are absent', () => {

@@ -1,5 +1,6 @@
 import { positiveInt, stringQuery } from '../http/query-params.js';
-import { Router } from 'express';
+import type { Router } from 'express';
+import { createAsyncRouter } from '../http/async-router.js';
 import { z } from 'zod';
 import type { AppConfig } from '../config/env.js';
 import { requireFamilyAuthContext } from '../middleware/family-auth-context.js';
@@ -49,7 +50,7 @@ export function createFamilyMembersRouter(
   authService: FamilyAuthService | null,
   memberService: FamilyMemberService | null,
 ): Router {
-  const router = Router();
+  const router = createAsyncRouter();
   const requireAuth = requireFamilyAuthContext(config, authService);
   router.use(['/family/directory', '/family/members', '/members'], requireAuth);
 

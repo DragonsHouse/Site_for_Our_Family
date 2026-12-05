@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import type { Router } from 'express';
+import { createAsyncRouter } from '../http/async-router.js';
 import { z } from 'zod';
 import type { FamilyAuthService } from '../auth/auth-service.js';
 import type { FamilyCalendarService } from '../calendar/family-calendar-service.js';
@@ -16,7 +17,7 @@ export function createFamilyCalendarRouter(
   authService: FamilyAuthService | null,
   familyCalendarService: FamilyCalendarService | null,
 ): Router {
-  const router = Router();
+  const router = createAsyncRouter();
   const requireAuth = requireFamilyAuthContext(config, authService);
   router.use('/family/calendar', requireAuth);
 

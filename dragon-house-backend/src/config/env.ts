@@ -237,6 +237,30 @@ export function maskConfigForDiagnostics(env: AppEnv): Record<string, string | n
   };
 }
 
+const LOOPBACK_DATABASE_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+
+/**
+ * `import 'dotenv/config'` loads the developer's .env, whose DATABASE_URL points at a real database. Under
+ * NODE_ENV=test (vitest sets it automatically) that must never be reachable: only a loopback server and a
+ * database whose name contains "test" or "e2e" are accepted.
+ */
+export function assertSafeTestDatabase(nodeEnv: string, databaseUrl: string | undefined): void {
+  if (nodeEnv !== 'test' || !databaseUrl?.trim()) return;
+  let url: URL;
+  try {
+    url = new URL(databaseUrl);
+  } catch {
+    throw new Error('NODE_ENV=test refuses an invalid DATABASE_URL.');
+  }
+  if (!LOOPBACK_DATABASE_HOSTS.has(url.hostname)) {
+    throw new Error('NODE_ENV=test refuses a DATABASE_URL whose host is not loopback.');
+  }
+  const databaseName = url.pathname.replace(/^\/+/u, '');
+  if (!/(test|e2e)/iu.test(databaseName)) {
+    throw new Error('NODE_ENV=test refuses a DATABASE_URL whose database name does not contain "test" or "e2e".');
+  }
+}
+
 export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = EnvSchema.safeParse(source);
   if (!parsed.success) {
@@ -250,6 +274,8 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
       throw new Error(`Invalid secret format for ${key}: ${maskSensitiveValue(rawValue)}`);
     }
   }
+
+  assertSafeTestDatabase(env.NODE_ENV, env.DATABASE_URL);
 
   return {
     nodeEnv: env.NODE_ENV,

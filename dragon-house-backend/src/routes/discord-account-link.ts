@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import type { Router } from 'express';
+import { createAsyncRouter } from '../http/async-router.js';
 import type { AppConfig } from '../config/env.js';
 import {
   DiscordAccountLinkOAuthError,
@@ -15,7 +16,7 @@ export function createDiscordAccountLinkRouter(
   accountLinkOAuthService: DiscordAccountLinkOAuthService,
   authService: FamilyAuthService | null,
 ): Router {
-  const router = Router();
+  const router = createAsyncRouter();
   const requireAuth = requireFamilyAuthContext(config, authService);
 
   router.get('/discord/account-link', requireAuth, async (request, response) => {

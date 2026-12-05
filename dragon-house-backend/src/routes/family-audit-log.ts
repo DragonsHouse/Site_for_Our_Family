@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import type { Router } from 'express';
+import { createAsyncRouter } from '../http/async-router.js';
 import type pg from 'pg';
 import { z } from 'zod';
 import type { FamilyAuthService } from '../auth/auth-service.js';
@@ -31,7 +32,7 @@ type AuditRow = {
 };
 
 export function createFamilyAuditLogRouter(config: AppConfig, authService: FamilyAuthService | null, pool: pg.Pool | null): Router {
-  const router = Router();
+  const router = createAsyncRouter();
   const requireAuth = requireFamilyAuthContext(config, authService);
   router.use('/family/audit-log', requireAuth);
 

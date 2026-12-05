@@ -61,8 +61,7 @@ export class DiscordAutoSyncService {
       });
     } catch (error) {
       this.logger.error('discord_auto_sync_failed', {
-        message: error instanceof Error ? error.message : 'unknown',
-        code: error instanceof Error && 'code' in error ? (error as Error & { code?: string }).code : undefined,
+        errorType: error instanceof Error ? error.name : 'UnknownError',
       });
     } finally {
       this.running = false;

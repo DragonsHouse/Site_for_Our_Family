@@ -50,7 +50,7 @@ const server = app.listen(config.port, () => {
 
 let shuttingDown = false;
 
-async function shutdown(signal: NodeJS.Signals | 'server_close'): Promise<void> {
+async function shutdown(signal: NodeJS.Signals | 'server_close' | 'fatal_error'): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
   logger.info('backend_shutdown_started', { signal });
@@ -70,6 +70,28 @@ async function shutdown(signal: NodeJS.Signals | 'server_close'): Promise<void> 
   }
   logger.info('backend_shutdown_complete', { signal });
 }
+
+let fatalShutdownStarted = false;
+
+function terminateAfterFatalFailure(kind: 'uncaught_exception' | 'unhandled_rejection', error: unknown): void {
+  logger.error('fatal_process_failure', {
+    kind,
+    errorType: error instanceof Error ? error.name : 'UnknownError',
+    action: 'graceful_shutdown_then_nonzero_exit',
+  });
+  if (fatalShutdownStarted) return;
+  fatalShutdownStarted = true;
+  void shutdown('fatal_error')
+    .catch((shutdownError: unknown) => {
+      logger.error('fatal_shutdown_failed', {
+        errorType: shutdownError instanceof Error ? shutdownError.name : 'UnknownError',
+      });
+    })
+    .finally(() => process.exit(1));
+}
+
+process.once('uncaughtException', (error) => terminateAfterFatalFailure('uncaught_exception', error));
+process.once('unhandledRejection', (reason) => terminateAfterFatalFailure('unhandled_rejection', reason));
 
 process.once('SIGTERM', () => {
   void shutdown('SIGTERM').then(() => process.exit(0));

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PgTowerDefenseRepository } from './pg-tower-defense-repository.js';
+import type { TowerGuardImportSignal } from './tower-defense-models.js';
 
 class FakePool {
   queries: Array<{ sql: string; params: unknown[] }> = [];
@@ -56,7 +57,52 @@ describe('PgTowerDefenseRepository', () => {
 
     expect(pool.queries.some((query) => query.sql.toLowerCase().includes('on conflict (defense_id, family_member_id)'))).toBe(true);
   });
+
+  it('serializes Discord reconciliation and protects terminal, newer, and Hub-owned state in SQL', async () => {
+    const statements: string[] = [];
+    const client = {
+      query: async (sql: string) => {
+        statements.push(sql);
+        if (sql.toLowerCase().includes('insert into family_towers')) return { rows: [{ id: 'tower-id' }], rowCount: 1 };
+        return { rows: [], rowCount: 0 };
+      },
+      release: () => undefined,
+    };
+    const pool = { connect: async () => client };
+    const repo = new PgTowerDefenseRepository(pool as never);
+
+    await repo.reconcileExternalTowerGuardSignals({
+      signals: [signal()],
+      systemActorFamilyMemberId: 'owner-id',
+      closeStale: true,
+      kdReminderIntervalSeconds: 3600,
+      now: '2026-08-12T12:00:00.000Z',
+    });
+
+    expect(statements.some((sql) => sql.includes('pg_advisory_xact_lock'))).toBe(true);
+    expect(statements.some((sql) => sql.includes("status not in ('completed', 'cancelled')") && sql.includes('lastDiscordMessageAt'))).toBe(true);
+    expect(statements.some((sql) => sql.includes('updated_at <= coalesce(synced_at, created_at)') && sql.includes('lastDiscordMessageAt'))).toBe(true);
+    expect(statements.some((sql) => sql.includes("source <> 'hub'") && sql.includes('lastDiscordMessageAt'))).toBe(true);
+  });
 });
+
+function signal(): TowerGuardImportSignal {
+  return {
+    externalId: 'discord-message-1',
+    channelId: 'tower-channel',
+    authorId: 'trusted-bot',
+    authorName: 'Dragon Bot',
+    messageCreatedAt: '2026-08-12T11:00:00.000Z',
+    messageEditedAt: null,
+    towerNumber: 50,
+    towerCode: 'NO-50',
+    towerName: 'Tower 50',
+    protectionDown: true,
+    cooldownNeedsUpdate: false,
+    cooldownAt: '2026-08-12T14:00:00.000Z',
+    statusText: 'Protection down',
+  };
+}
 
 function towerRow() {
   return {

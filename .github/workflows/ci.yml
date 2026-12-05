@@ -30,6 +30,10 @@ jobs:
     env:
       NODE_ENV: test
       DATABASE_URL: postgresql://dragon_house:dragon_house@localhost:5432/dragon_house_test
+      # PostgreSQL integration tests read this variable (the name must contain "test" or "e2e").
+      DRAGON_HOUSE_TEST_DATABASE_URL: postgresql://dragon_house:dragon_house@localhost:5432/dragon_house_test
+      # Turns a missing/unreachable test database into an explicit failure instead of a silent skip.
+      REQUIRE_POSTGRES_TESTS: "true"
       LOG_LEVEL: silent
       DISCORD_SYNC_AUTO_ENABLED: "false"
       DISCORD_ORCHESTRATION_ENABLED: "false"
@@ -44,7 +48,9 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
-      - run: npm run test -- --poolOptions.forks.singleFork
+      - run: npm run test -- --poolOptions.forks.singleFork --reporter=default --reporter=json --outputFile.json=vitest-report.json
+      - name: Fail if any test was skipped
+        run: node scripts/assert-no-skipped-tests.mjs vitest-report.json
       - run: npm run build
       - run: npm run db:migrate
       - run: npm run db:verify
@@ -95,6 +101,8 @@ jobs:
       E2E_TEST_MODE: "true"
       E2E_DATABASE_NAME: dragon_house_e2e
       DATABASE_URL: postgresql://dragon_house:dragon_house@localhost:5432/dragon_house_e2e
+      # Destructive E2E commands require the test connection to be passed explicitly (see src/e2e/e2e-db-guard.ts).
+      E2E_DATABASE_URL: postgresql://dragon_house:dragon_house@localhost:5432/dragon_house_e2e
       PORT: "8788"
       FAMILY_ASSET_STORAGE_PATH: ./data/family-assets-e2e
       LOG_LEVEL: silent
@@ -120,6 +128,8 @@ jobs:
         working-directory: dragon-house-backend
       - run: npm ci
         working-directory: chrome_app
+      - name: Mark the E2E database as disposable
+        run: psql "$E2E_DATABASE_URL" -v ON_ERROR_STOP=1 -c "comment on database dragon_house_e2e is 'dragon-house-disposable-e2e'"
       - run: npm run e2e:db:reset
         working-directory: dragon-house-backend
       - run: npm run e2e:db:setup

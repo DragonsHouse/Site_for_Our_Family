@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import type { Router } from 'express';
+import { createAsyncRouter } from '../http/async-router.js';
 import { z } from 'zod';
 import type { FamilyAuthService } from '../auth/auth-service.js';
 import { isE2eAuthEnvironment, isLoopbackAddress } from '../auth/e2e-environment.js';
@@ -16,7 +17,7 @@ const loginSchema = z.object({
 }).strict();
 
 export function createE2eAuthRouter(config: AppConfig, authService: FamilyAuthService | null): Router {
-  const router = Router();
+  const router = createAsyncRouter();
 
   router.post('/e2e/auth/login', async (request, response) => {
     if (!isE2eAuthEnvironment(config) || !authService || !isLoopbackAddress(request.socket.remoteAddress)) {

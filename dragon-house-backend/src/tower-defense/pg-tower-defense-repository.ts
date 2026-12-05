@@ -382,6 +382,7 @@ export class PgTowerDefenseRepository implements TowerDefenseRepository {
     const client = await this.pool.connect();
     try {
       await client.query('begin');
+      await client.query("select pg_advisory_xact_lock(hashtext('dragon-house:tower-guard-reconciliation'))");
       const kdReminderCandidates: TowerKdReminderCandidate[] = [];
       for (const signal of input.signals) {
         const towerId = await upsertTowerGuardTower(client, signal, input.now);
@@ -645,7 +646,11 @@ async function upsertTowerGuardDefense(
        message_id = excluded.message_id,
        synced_at = excluded.synced_at,
        metadata = family_tower_defenses.metadata || excluded.metadata,
-       updated_at = excluded.updated_at`,
+       updated_at = excluded.updated_at
+     where family_tower_defenses.status not in ('completed', 'cancelled')
+       and family_tower_defenses.updated_at <= coalesce(family_tower_defenses.synced_at, family_tower_defenses.created_at)
+       and (family_tower_defenses.metadata->>'lastDiscordMessageAt' is null
+         or excluded.metadata->>'lastDiscordMessageAt' >= family_tower_defenses.metadata->>'lastDiscordMessageAt')`,
     [
       towerId,
       `Оборона ${signal.towerName}`,
@@ -679,11 +684,14 @@ async function closeStaleTowerGuardDefenses(client: pg.PoolClient, signals: Towe
          updated_at = $1
      where external_source = 'discord_tower_guard'
        and status in ('scheduled', 'gathering', 'active')
+       and updated_at <= coalesce(synced_at, created_at)
+       and coalesce((metadata->>'lastDiscordMessageAt')::timestamptz, starts_at) <= $4::timestamptz
        and not (external_id = any($3::text[]))`,
     [
       now,
       JSON.stringify({ closedByDiscordTowerSync: true, closedReason: 'not_present_in_confident_discord_tower_guard_snapshot' }),
       activeExternalIds,
+      inputSnapshotTimestamp(signals),
     ],
   );
   return result.rowCount ?? 0;
@@ -725,6 +733,9 @@ async function upsertTowerCooldownState(
        end,
        metadata = family_tower_cooldown_states.metadata || excluded.metadata,
        updated_at = excluded.updated_at
+     where family_tower_cooldown_states.source <> 'hub'
+       and (family_tower_cooldown_states.metadata->>'lastDiscordMessageAt' is null
+         or excluded.metadata->>'lastDiscordMessageAt' >= family_tower_cooldown_states.metadata->>'lastDiscordMessageAt')
      returning
        cooldown_status <> 'current'
        and missing_condition_key is not null
@@ -744,7 +755,11 @@ async function upsertTowerCooldownState(
       signal.authorId,
       missingConditionKey,
       now,
-      JSON.stringify({ protectionDown: signal.protectionDown, cooldownNeedsUpdate: signal.cooldownNeedsUpdate }),
+      JSON.stringify({
+        protectionDown: signal.protectionDown,
+        cooldownNeedsUpdate: signal.cooldownNeedsUpdate,
+        lastDiscordMessageAt: signal.messageEditedAt ?? signal.messageCreatedAt,
+      }),
       reminderIntervalSeconds,
       signal.towerCode,
       signal.towerName,
@@ -766,6 +781,14 @@ function cooldownState(signal: TowerGuardImportSignal, now: string): 'current' |
   const cooldownTime = Date.parse(signal.cooldownAt);
   if (!Number.isFinite(cooldownTime)) return 'missing';
   return cooldownTime > Date.parse(now) ? 'current' : 'stale';
+}
+
+function inputSnapshotTimestamp(signals: TowerGuardImportSignal[]): string {
+  const newestSignalAt = signals
+    .map((signal) => Date.parse(signal.messageEditedAt ?? signal.messageCreatedAt))
+    .filter(Number.isFinite)
+    .reduce((newest, timestamp) => Math.max(newest, timestamp), Number.NEGATIVE_INFINITY);
+  return Number.isFinite(newestSignalAt) ? new Date(newestSignalAt).toISOString() : new Date(0).toISOString();
 }
 
 function mapTower(row: TowerRow): TowerRecord {
