@@ -94,6 +94,16 @@ export class DiscordService implements DiscordMessageTransport {
       this.state = { ...this.state, status: 'connecting', lastError: null };
       this.logger.info('discord_gateway_reconnecting', { shardId });
     });
+    // M3: after a session resume discord.js emits ShardResume, not ClientReady/ShardReady. Without this the
+    // status stayed 'connecting' and health reported a disconnect on a working connection.
+    this.client.on(Events.ShardResume, (shardId, replayedEvents) => {
+      this.state = {
+        status: 'connected',
+        lastConnectedAt: this.state.lastConnectedAt ?? new Date().toISOString(),
+        lastError: null,
+      };
+      this.logger.info('discord_gateway_resumed', { shardId, replayedEvents });
+    });
     this.client.on(Events.ShardReady, (shardId) => {
       this.state = { status: 'connected', lastConnectedAt: new Date().toISOString(), lastError: null };
       this.logger.info('discord_gateway_shard_ready', { shardId });
@@ -109,7 +119,9 @@ export class DiscordService implements DiscordMessageTransport {
   }
 
   get isConnected(): boolean {
-    return this.state.status === 'connected';
+    // An explicit error (disconnect/gateway error) always wins; otherwise the client's own readiness covers a missed event.
+    if (this.state.status === 'error') return false;
+    return this.state.status === 'connected' || this.client.isReady();
   }
 
   getPublicConfig(): PublicDiscordConfig {

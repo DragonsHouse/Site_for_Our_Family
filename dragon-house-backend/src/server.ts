@@ -1,11 +1,12 @@
 import { getMissingDiscordConfig, loadConfig, validateProductionConfig } from './config/env.js';
 import { createApp } from './app.js';
 import { maskSensitiveValue } from './config/env.js';
-import { registerDatabaseShutdown, verifyDatabaseConnection } from './db/pool.js';
+import { createDatabaseCloser, verifyDatabaseConnection } from './db/pool.js';
 import { assertConnectedE2eDatabase } from './e2e/e2e-db-guard.js';
 import { DiscordAutoSyncService } from './discord/auto-sync-service.js';
 import { DiscordTowerGuardAutoSyncService } from './discord/tower-guard-auto-sync-service.js';
 import { createLogger } from './logging/logger.js';
+import { createShutdownController, type ShutdownStep } from './runtime/shutdown.js';
 
 const config = loadConfig();
 const logger = createLogger(config);
@@ -23,11 +24,12 @@ if (missingDiscordConfig.length > 0) {
 const discordAutoSync = new DiscordAutoSyncService(config, discordSyncEngineService, logger);
 const discordTowerGuardAutoSync = new DiscordTowerGuardAutoSyncService(config, discordService, towerDefenseService, logger);
 
+const closeDatabase = pgPool ? createDatabaseCloser(pgPool) : null;
+
 if (pgPool) {
   try {
     await verifyDatabaseConnection(pgPool);
     if (config.e2eTestMode) await assertConnectedE2eDatabase(pgPool, config);
-    registerDatabaseShutdown(pgPool);
     logger.info('postgres_connection_verified');
   } catch (error) {
     logger.error('postgres_connection_failed', {
@@ -48,30 +50,27 @@ const server = app.listen(config.port, () => {
   discordTowerGuardAutoSync.start();
 });
 
-let shuttingDown = false;
+const shutdownSteps: ShutdownStep[] = [
+  {
+    name: 'auto_sync_stop',
+    run: () => {
+      discordAutoSync.stop();
+      discordTowerGuardAutoSync.stop();
+    },
+  },
+  { name: 'discord_disconnect', run: () => discordService.disconnect() },
+  { name: 'http_server', run: () => new Promise<void>((resolve) => { server.close(() => resolve()); }) },
+];
+if (closeDatabase) shutdownSteps.push({ name: 'postgres_pool', run: closeDatabase });
 
-async function shutdown(signal: NodeJS.Signals | 'server_close' | 'fatal_error'): Promise<void> {
-  if (shuttingDown) return;
-  shuttingDown = true;
-  logger.info('backend_shutdown_started', { signal });
-  discordAutoSync.stop();
-  discordTowerGuardAutoSync.stop();
-  await discordService.disconnect().catch((error) => {
-    logger.warn('discord_shutdown_failed', { message: error instanceof Error ? error.message : 'unknown' });
-  });
-  await new Promise<void>((resolve) => {
-    server.close(() => resolve());
-    setTimeout(resolve, 10_000).unref();
-  });
-  if (pgPool) {
-    await pgPool.end().catch((error) => {
-      logger.warn('postgres_shutdown_failed', { message: error instanceof Error ? error.message : 'unknown' });
-    });
-  }
-  logger.info('backend_shutdown_complete', { signal });
-}
-
-let fatalShutdownStarted = false;
+// Single owner of shutdown: bounded steps plus a watchdog armed before the first step (M2/M2b).
+const shutdownController = createShutdownController({
+  steps: shutdownSteps,
+  timeoutMs: config.shutdownTimeoutMs,
+  stepTimeoutMs: config.shutdownStepTimeoutMs,
+  exit: (code) => process.exit(code),
+  logger,
+});
 
 function terminateAfterFatalFailure(kind: 'uncaught_exception' | 'unhandled_rejection', error: unknown): void {
   logger.error('fatal_process_failure', {
@@ -79,28 +78,23 @@ function terminateAfterFatalFailure(kind: 'uncaught_exception' | 'unhandled_reje
     errorType: error instanceof Error ? error.name : 'UnknownError',
     action: 'graceful_shutdown_then_nonzero_exit',
   });
-  if (fatalShutdownStarted) return;
-  fatalShutdownStarted = true;
-  void shutdown('fatal_error')
-    .catch((shutdownError: unknown) => {
-      logger.error('fatal_shutdown_failed', {
-        errorType: shutdownError instanceof Error ? shutdownError.name : 'UnknownError',
-      });
-    })
-    .finally(() => process.exit(1));
+  if (shutdownController.isShuttingDown()) return;
+  void shutdownController.shutdown('fatal_error');
 }
 
-process.once('uncaughtException', (error) => terminateAfterFatalFailure('uncaught_exception', error));
-process.once('unhandledRejection', (reason) => terminateAfterFatalFailure('unhandled_rejection', reason));
+// `on`, not `once`: a second fatal error during shutdown is logged and bounded by the watchdog instead of
+// falling back to Node's default crash handling in the middle of an orderly shutdown.
+process.on('uncaughtException', (error) => terminateAfterFatalFailure('uncaught_exception', error));
+process.on('unhandledRejection', (reason) => terminateAfterFatalFailure('unhandled_rejection', reason));
 
 process.once('SIGTERM', () => {
-  void shutdown('SIGTERM').then(() => process.exit(0));
+  void shutdownController.shutdown('SIGTERM');
 });
 
 process.once('SIGINT', () => {
-  void shutdown('SIGINT').then(() => process.exit(0));
+  void shutdownController.shutdown('SIGINT');
 });
 
 server.on('close', () => {
-  if (!shuttingDown) void shutdown('server_close');
+  if (!shutdownController.isShuttingDown()) void shutdownController.shutdown('server_close');
 });

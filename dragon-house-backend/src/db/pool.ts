@@ -21,13 +21,14 @@ export async function verifyDatabaseConnection(pool: pg.Pool): Promise<boolean> 
   return true;
 }
 
-export function registerDatabaseShutdown(pool: pg.Pool) {
-  let closing = false;
-  const close = async () => {
-    if (closing) return;
-    closing = true;
-    await pool.end();
+/**
+ * Returns an idempotent `close()` for the pool. It deliberately registers no signal handlers and never exits the
+ * process: the shutdown controller in `runtime/shutdown.ts` is the single owner of that (M2b).
+ */
+export function createDatabaseCloser(pool: pg.Pool): () => Promise<void> {
+  let closing: Promise<void> | null = null;
+  return () => {
+    closing ??= pool.end();
+    return closing;
   };
-  process.once('SIGINT', () => void close().finally(() => process.exit(0)));
-  process.once('SIGTERM', () => void close().finally(() => process.exit(0)));
 }

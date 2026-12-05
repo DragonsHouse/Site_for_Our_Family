@@ -13,6 +13,8 @@ export function createTestConfig(overrides: TestConfigOverrides = {}): AppConfig
   return {
     nodeEnv: overrides.nodeEnv ?? 'test',
     port: overrides.port ?? 8787,
+    shutdownTimeoutMs: overrides.shutdownTimeoutMs ?? 15_000,
+    shutdownStepTimeoutMs: overrides.shutdownStepTimeoutMs ?? 5_000,
     databaseUrl: overrides.databaseUrl ?? null,
     authSessionTtlHours: overrides.authSessionTtlHours ?? 10,
     authRememberMeTtlDays: overrides.authRememberMeTtlDays ?? 30,

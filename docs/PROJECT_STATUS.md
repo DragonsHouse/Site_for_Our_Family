@@ -2,7 +2,13 @@
 
 Останнє оновлення: 2026-12-05 (усе перевірено командами; непідтверджене позначено окремо).
 
-## Актуальний стан (2026-12-05, після merge PR #2)
+## Актуальний стан (2026-12-05, після merge PR #3)
+- **PR #3 (docs, OpenSpec) змерджено** merge commit-ом `00c4505f4d82685b5cbd818af74976fdd2090c2c`; post-merge CI (run `47543184578`): Backend, Chrome Hub, Real backend browser E2E — success. Деплою немає.
+- **M2/M3 реалізовано в гілці `fix/runtime-shutdown-and-discord-health` (окремий PR, не змерджено, merge лише після рішення власника):** обмежений fatal shutdown зі сторожовим таймером і лімітом на крок (`src/runtime/shutdown.ts`, `SHUTDOWN_TIMEOUT_MS`, `SHUTDOWN_STEP_TIMEOUT_MS`), прибрано дубльовані обробники сигналів у `db/pool.ts` (M2b), обробка `Events.ShardResume` та `isConnected` за готовністю клієнта (M3). Тести написано першими; мутаційні й процесні перевірки на ізольованій PostgreSQL: `openspec/changes/harden-runtime-shutdown-and-discord-health/tasks.md`.
+- Живий Discord і реальна БД не використовувались. Tower Guard sync лишається вимкненим до виправлення H1.
+- Наступний пріоритет після M2/M3: H1/M1 і нова система вишок Quant (правила вже в OpenSpec).
+
+## Попередній стан (2026-12-05, після merge PR #2)
 - **PR #2 змерджено** merge commit-ом `3c833fa3c60776e49a91169efdfeb89e2e47d06a` (батьки `191a441`, `da67a99`); усі 7 комітів B1 у `main`. Post-merge CI (run `47534355589`): Backend, Chrome Hub, Real backend browser E2E — success. Деплою немає.
 - Цей docs-PR зберігає OpenSpec і документацію з розділів нижче; продуктовий код, CI і міграції в ньому не змінюються.
 - Tower Guard sync залишається вимкненим у будь-якому середовищі до виправлення H1; реальні Discord-мутації не виконуються.
