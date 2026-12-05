@@ -15,16 +15,23 @@ The system SHALL maintain a registry of game projects, each with a unique code, 
 - **WHEN** a member who is not the owner creates or archives a project
 - **THEN** the request is rejected
 
-### Requirement: A Discord guild maps to exactly one project
-A Discord guild identifier SHALL be configured for at most one project.
+### Requirement: One Discord guild may serve several projects, each with its own channels
+The family's single Discord server SHALL be usable by several projects. Every project-specific channel SHALL be assigned to exactly one project, and a channel SHALL NOT be shared by two projects.
 
-#### Scenario: Guild already used
-- **WHEN** a guild already assigned to project A is assigned to project B
+#### Scenario: Channel already used
+- **WHEN** a channel assigned to project A is assigned to project B
 - **THEN** the assignment is rejected
 
-#### Scenario: Interaction from an unmapped guild
-- **WHEN** a Discord interaction arrives from a guild with no project
+#### Scenario: Interaction from a channel with no project
+- **WHEN** a project-specific Discord interaction arrives from a channel that belongs to no project and carries no project-bound entity
 - **THEN** it is rejected without executing any action
+
+### Requirement: Projects declare the features they use
+A project SHALL declare enabled features (for example towers for Quant) and features of other projects SHALL NOT appear in it.
+
+#### Scenario: Towers in NJ
+- **WHEN** the NJ project is viewed
+- **THEN** no tower data or tower screens are offered
 
 ### Requirement: Archived projects are read-only
 An archived project SHALL accept no new business writes and no automatic synchronisation.

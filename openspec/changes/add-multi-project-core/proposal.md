@@ -16,6 +16,10 @@ This change is a **proposal and plan only**. It must not be implemented on `secu
 - Prevent accidental mixing of money and rights at the database level (composite foreign keys, project-scoped uniqueness), not only in application code.
 - Provide an expand/contract migration that keeps all current data in a default project and is reversible until the contract step.
 
+> **Status (2026-12-05): DEFERRED, Quant first.** The owner decided that for now only Quant RP is developed and stabilised. All current data, quests, accounting, members, maps and towers belong to Quant (this answers open question M-1). **Do not implement `project_id`, migrate data or rebuild the UI for NJ now.** The architecture below is preserved and resumes after Quant is stabilised.
+
+Owner direction (2026-12-05): the two projects are **Quant and NJ**, served by one Discord server and one shared core; members choose their projects at first login; accounting and quests are isolated per project; towers exist only in Quant. See `design.md` and `docs/design/multi-project-quant-nj.md`.
+
 Out of scope here: any code or migration, UI work, Quant RP Helper (unaffected), changing Tower Defense or Discord bot rules.
 
 ## Capabilities
@@ -25,6 +29,7 @@ Out of scope here: any code or migration, UI work, Quant RP Helper (unaffected),
 - `project-scoped-data`: every project-dependent record belongs to exactly one project; cross-project references are rejected.
 - `project-member-profiles`: per-project character, game rank, status and permissions on top of a shared family member.
 - `project-context-and-switching`: how a request, a Discord interaction and the Hub UI select and carry the active project.
+- `project-onboarding-and-cabinet`: first-login project choice, per-project profile data, cabinet sections, optional project labels.
 
 ### Modified Capabilities
 <!-- None yet: openspec/specs/ is empty until verify-safety-patch-b1 is archived. Existing behaviour specs (discord-interaction-idempotency, tower-defense-discord-reconciliation) gain a project dimension in the implementation change. -->
