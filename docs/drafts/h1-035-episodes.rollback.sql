@@ -1,3 +1,6 @@
+-- SUPERSEDED 2026-12-06 for Dragon House's own activities by docs/drafts/p1-tower-activities-core.draft.sql (openspec/changes/add-tower-activities-core).
+-- Kept only as a reference for the OPTIONAL Tower Guard observation adapter (signal ledger, candidates). Do not apply as the core.
+
 -- ROLLBACK of the DRAFT 035 (H1/S2). Run inside one transaction by an operator, never by the migration runner.
 -- It refuses to run once any tower has more than one episode, because the old unique index could not be restored
 -- without losing history. In that case the rollback is "turn the feature flag off"; the schema stays harmlessly in place.

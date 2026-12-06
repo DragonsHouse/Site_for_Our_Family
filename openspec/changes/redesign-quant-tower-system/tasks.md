@@ -28,11 +28,11 @@ Planning only. Each phase becomes its own OpenSpec change when approved. Nothing
 
 Detailed in `docs/design/quant-unified-hub-discord-management.md` section 12.
 
-- [ ] P1 Activity core: type, `awaiting_result`, results, one open activity per tower (small migration).
+- [ ] P1 Activity core **and holdings (three slots)**: type, `awaiting_result`, results, one open activity per tower and type, confirmation safety. Specified in `openspec/changes/add-tower-activities-core`; draft SQL validated, not applied.
 - [ ] P2 Participants: single record, versions, idempotency, concurrency tests.
 - [ ] P3 Discord participation: readiness select, card revision in `custom_id`, activity creation from Discord.
 - [ ] P4 Commander: attendance and result; `awaiting_result` without side effects.
-- [ ] P5 Holdings (three slots) and the persistent card after a confirmed capture.
+- [ ] P5 Persistent holding card projection (the holdings themselves are in P1).
 - [ ] P6 Protection periods, repair intent, "КД накинуто", main/backup repairer.
 - [ ] P7 КД entries and conflicts (migration 036): 2 min tolerance, 2-10 min soft warning, over 10 min hard conflict.
 - [ ] P8 Projection outbox, board, cards, log channel, deleted-card recovery.

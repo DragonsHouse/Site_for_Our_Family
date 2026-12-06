@@ -1,3 +1,6 @@
+-- SUPERSEDED 2026-12-06 for Dragon House's own activities by docs/drafts/p1-tower-activities-core.draft.sql (openspec/changes/add-tower-activities-core).
+-- Kept only as a reference for the OPTIONAL Tower Guard observation adapter (signal ledger, candidates). Do not apply as the core.
+
 -- DRAFT of migration 035 (H1/S2). NOT a migration: it lives in docs/drafts so the runner never applies it.
 -- Approval needed before it is copied to dragon-house-backend/migrations/035_*.sql (see docs/runbooks/h1-m1-implementation-plan.md).
 -- No BEGIN/COMMIT: the runner already wraps a migration in a transaction (see harden-migration-runner-transactions).
