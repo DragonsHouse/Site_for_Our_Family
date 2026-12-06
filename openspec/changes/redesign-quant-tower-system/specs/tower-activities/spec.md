@@ -103,6 +103,8 @@ An authorised organiser SHALL be able to create a capture or a defense in the Hu
 - **THEN** the same activity is visible in the Hub
 
 ### Requirement: At most one open activity per tower
+
+> Refined by `add-tower-activities-core` (owner decision O4, 2026-12-06): the limit applies to LIVE activities (`gathering`, `active`, `awaiting_result`) per tower and type; `draft` and `scheduled` are planning and never block.
 The database SHALL reject a second open (draft, scheduled, gathering, active or awaiting-result) activity for the same tower, while any number of completed or cancelled activities SHALL be kept as history.
 
 #### Scenario: Concurrent creation
