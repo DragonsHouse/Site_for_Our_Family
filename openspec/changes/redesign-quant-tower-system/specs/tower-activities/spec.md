@@ -76,3 +76,44 @@ A confirmed successful defense or capture SHALL keep or add the tower to the fam
 #### Scenario: Lost defense
 - **WHEN** the commander confirms a lost defense
 - **THEN** the tower leaves the active list and its history remains
+
+### Requirement: One participation record per person per activity across interfaces
+The system SHALL keep at most one participation record per member and activity regardless of which interface wrote it, and a repeated or concurrent answer SHALL update that record instead of creating another.
+
+#### Scenario: Hub then Discord
+- **WHEN** a member answers in the Hub and then in Discord
+- **THEN** one record exists and carries the latest answer
+
+#### Scenario: Simultaneous answers
+- **WHEN** the same member answers from the Hub and Discord at the same time
+- **THEN** exactly one record exists and both interfaces show the same final state
+
+### Requirement: Relative readiness is stored as an absolute time
+An answer such as "in 15 minutes" SHALL be stored as the absolute time computed by the server at the moment of the answer.
+
+#### Scenario: Late display
+- **WHEN** the member answered "in 15 minutes" and the stored time has passed without arrival
+- **THEN** the commander view shows the member as late
+
+### Requirement: Activities can be created in the Hub and in Discord
+An authorised organiser SHALL be able to create a capture or a defense in the Hub or in Discord, and a single canonical activity SHALL be shown in both.
+
+#### Scenario: Created in Discord
+- **WHEN** an organiser creates a capture in Discord
+- **THEN** the same activity is visible in the Hub
+
+### Requirement: At most one open activity per tower
+
+> Refined by `add-tower-activities-core` (owner decision O4, 2026-12-06): the limit applies to LIVE activities (`gathering`, `active`, `awaiting_result`) per tower and type; `draft` and `scheduled` are planning and never block.
+The database SHALL reject a second open (draft, scheduled, gathering, active or awaiting-result) activity for the same tower, while any number of completed or cancelled activities SHALL be kept as history.
+
+#### Scenario: Concurrent creation
+- **WHEN** many organisers create an activity for one tower at once
+- **THEN** exactly one open activity exists
+
+### Requirement: Finished activities are not reopened by old messages
+A button or message belonging to a completed or cancelled activity SHALL NOT change it and SHALL show its final state.
+
+#### Scenario: Old button
+- **WHEN** a member presses a button on an old message of a completed defense
+- **THEN** the activity is unchanged and the member sees the final state

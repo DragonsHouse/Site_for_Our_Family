@@ -99,3 +99,12 @@ H1 about 2 days including migration and tests; M1 about 1 day; both after approv
 - **Q3.** Are old cards ever deleted or re-posted (would break id-based keys)?
 - **Q4.** Closed: replaced by the owner's conflict rule; see `tower-kd-entry-and-conflicts` (K1–K6).
 - **Q5.** Reminder cadence (tower question 8) and who receives them.
+
+## Superseded by the 2026-12-06 owner decision (history kept)
+
+- **D1 (episode identity by `episode_key` on `external_id`) and D2 (signal ledger):** SUPERSEDED for the core. Defenses created by our system are independent rows with their own `event_projection_key`; the old unique index does not apply to them (`external_source is null`). Needed instead: a partial unique index on the tower for open activities. D1/D2 remain a valid design for an **optional Tower Guard observation adapter**.
+- **D3 (new episode from Discord messages with debounce, candidates, `auto_accept_episodes`):** SUPERSEDED for the core. New activities come from organisers' confirmed actions in the Hub or Discord. Open question Q1-Q3 (bot semantics) no longer blocks the core.
+- **D4, D5, D6:** unchanged and implemented (D5/D6 as S1).
+- **Open question Q5 (reminder cadence/recipients):** still open; handled in `redesign-quant-tower-system` D9.
+
+See `docs/design/quant-unified-hub-discord-management.md` sections 2 and 9.

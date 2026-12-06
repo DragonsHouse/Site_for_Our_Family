@@ -37,3 +37,11 @@ This change is a design and plan only. No product code is changed until the owne
 - Not touched: Quant RP Helper, Ember Gate, accounting, the manual (Hub-created) defense flow.
 - Depends on: PR #2 merged. Compatible with `add-multi-project-core` (adds `project_id` later) and `redesign-quant-tower-system` (this change is its safe first step).
 - Needs owner input: samples of real Tower Guard bot messages (see design, Open Questions).
+
+## Update 2026-12-06: assumptions superseded by the owner decision
+
+The owner decided that **our own Dragon House Hub and Bot create captures, defenses, results and holdings**; a third-party Tower Guard is optional. This change is kept as history and for its already implemented safe parts (B1 guards, M1/S1, the safe part of H1). The following assumptions are **SUPERSEDED** (not deleted):
+- *Discord-originated episodes created from Tower Guard cards, with candidates and a signal ledger, and the need for real card samples (Q1-Q3) as a prerequisite.* Superseded: episodes are created by our own confirmed actions. The candidate/ledger machinery is relevant only to an optional observation adapter (`redesign-quant-tower-system`, PR P12).
+- *The draft migration 035 as the core of S2.* Superseded for the core: its identity index concerns only `external_source`/`external_id` rows (Discord import); defenses created by our system have `external_source = null`. The core needs a different rule: **at most one open activity per tower** (verified missing: three open Hub-created defenses on one tower are accepted by the current schema). The draft and its rollback stay in `docs/drafts/` for the adapter.
+
+Still valid: effective КД status and source-independent reminders (S1), the rule that a card without a fall of protection never invents a defense, terminal rows are never reopened, one defense row per episode with its own calendar/reward keys.
