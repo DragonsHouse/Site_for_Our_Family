@@ -78,3 +78,28 @@ Phase 0: `fix-tower-episodes-and-kd` (safe base). Phase 1: schema additions (act
 - **Q-F.** Separate `source_type` for capture accruals?
 - **Q-G.** Does the stack have its own leader distinct from the commander?
 - **Q-H.** Should a missed result confirmation have an escalation (reminder after N minutes, auto-flag)?
+
+## Update 2026-12-06 (D13-D17): unified interfaces
+
+D9 is **amended** by D13-D16 (one message per activity and a board remain; persistent holding cards, a log channel, an outbox and recovery are added). D1-D8, D10-D12 stay as written. Full analysis: `docs/design/quant-unified-hub-discord-management.md`.
+
+### D13. Interfaces are thin adapters over one domain layer
+A Hub route and a Discord handler only resolve the person (session, or the OAuth-verified `discord_account_links` row), translate the action into a service call and render the answer. All rules, permissions, idempotency and audit live in the services. Tower Guard is an optional **observation adapter** (its cards may be read; they never create captures, defenses, results or holdings). The existing Discord orchestration (atomic action claim, message registry with payload hash, identity resolver) is reused.
+
+### D14. One participation record per person per activity
+`unique (activity_id, family_member_id)` (already enforced for responses and attendance since migration 014) plus `version`, `last_source` and an absolute `ready_at` computed by the server from relative answers. A repeated or concurrent answer from the Hub and Discord updates the same row. Own answers are idempotent absolute sets; state-changing actions for other people or money (attendance, result, "КД накинуто") carry the card revision and are rejected when stale. Identity is never matched by nickname.
+
+### D15. Projection outbox and eventual consistency
+A confirmed action writes state, an audit event and an outbox row in one transaction. A single-flight worker re-renders from canonical state, compares `payload_hash`, edits or sends, retries with backoff and records the delivery state (`synced|pending|sync_error`). A periodic full reconciliation heals drift and deleted messages. Discord availability is never a precondition for saving an action; the interaction reply is immediate and does not wait for the queue.
+
+### D16. Board, holding cards and log
+One pinned board message per project, at most three persistent holding cards (created only after a confirmed successful capture, removed from the active menu after a confirmed loss, history kept), and a separate log channel written in batches without private data. Cards use the existing message registry (`source_module = tower_defense`, namespaced `source_id`/`message_kind`), so no CHECK change is needed. A deleted card is recreated once, under a lock.
+
+### D17. Repair intent versus confirmation; repairers
+"Їду накидати КД" records an intention (nothing else changes). "КД накинуто" is the confirmation with the checklist and the only action that starts a protection period. A tower has an optional main and backup repairer; one person may serve several towers. Who may be assigned and who is "responsible" is still Q-C.
+
+### Impact on earlier decisions
+- D2/D3 keep the plan to evolve `family_tower_defenses` and unify participants; the **one open activity per tower** database rule is added (today three open Hub-created defenses on one tower are accepted: verified on a throwaway schema 001-034).
+- D6/D7 unchanged; "КД накинуто" is available from both interfaces.
+- D8 unchanged (multipliers approved, base amount open, accrual blocked).
+- `fix-tower-episodes-and-kd` S2 and the draft migration 035 are **superseded for the core path** (see that change).

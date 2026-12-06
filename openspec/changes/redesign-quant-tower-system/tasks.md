@@ -23,3 +23,20 @@ Planning only. Each phase becomes its own OpenSpec change when approved. Nothing
 - [ ] 3.1 Throwaway PostgreSQL, fresh and legacy-shaped data; mutation check of every new guard.
 - [ ] 3.2 Real Playwright run; Quant RP Helper and Ember Gate untouched.
 - [ ] 3.3 GitHub Actions green before any merge; no live Discord mutation without approval.
+
+## 4. Plan of small independent PRs (2026-12-06; nothing implemented, each needs its own approval)
+
+Detailed in `docs/design/quant-unified-hub-discord-management.md` section 12.
+
+- [ ] P1 Activity core: type, `awaiting_result`, results, one open activity per tower (small migration).
+- [ ] P2 Participants: single record, versions, idempotency, concurrency tests.
+- [ ] P3 Discord participation: readiness select, card revision in `custom_id`, activity creation from Discord.
+- [ ] P4 Commander: attendance and result; `awaiting_result` without side effects.
+- [ ] P5 Holdings (three slots) and the persistent card after a confirmed capture.
+- [ ] P6 Protection periods, repair intent, "КД накинуто", main/backup repairer.
+- [ ] P7 КД entries and conflicts (migration 036): 2 min tolerance, 2-10 min soft warning, over 10 min hard conflict.
+- [ ] P8 Projection outbox, board, cards, log channel, deleted-card recovery.
+- [ ] P9 Map `uid`, snapshots, "Де вишка?", calendar.
+- [ ] P10 Accruals (blocked until the base amount is approved).
+- [ ] P11 Newcomer guide (final).
+- [ ] P12 (optional) Tower Guard observation adapter.

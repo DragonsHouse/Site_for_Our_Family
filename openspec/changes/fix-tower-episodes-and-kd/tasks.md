@@ -6,10 +6,12 @@ Planning only. Nothing is implemented; implementation needs the owner's approval
 
 - [x] 1.1 Reproduce H1 and M1 by reading code and schema (unique indexes, `external_id`, cooldown computation, reminder source). Evidence in proposal.md. **H1 reproduced by running code** on 2026-12-05: `src/tower-defense/h1-known-defects.pg.test.ts` (3 characterization tests on PostgreSQL; to be replaced by the episode tests when S2 lands). M1 was reproduced the same way and then fixed in S1 (its two evidence tests were removed). New finding: a card with the protection still up already creates a `gathering` defense (invents a defense), so H1 also needs a new creation condition, not only new keys.
 - [x] 1.4 Final implementation plan, acceptance criteria and stages S0-S4: `docs/runbooks/h1-m1-implementation-plan.md`. Samples needed from the owner: `docs/runbooks/tower-guard-card-samples.md`.
-- [ ] 1.2 Owner provides 3-5 anonymised real Tower Guard messages (attack started, defended, lost, protection set) and answers Q1-Q3, Q5. A one-off **read-only** capture of real cards is possible only with the owner's explicit approval (see `docs/runbooks/b1-integration-plan.md`, section H1).
+- [ ] ~~1.2 Owner provides 3-5 anonymised real Tower Guard messages~~ **SUPERSEDED 2026-12-06:** no longer blocks the core path (our own bot creates episodes). Needed only if the optional Tower Guard observation adapter is built.
 - [ ] 1.3 Owner approves the design and the effort estimate.
 
 ## 2. Implementation (after approval)
+
+> **2026-12-06:** tasks 2.1-2.3 and 2.5 below describe the Tower Guard-driven S2 and are **SUPERSEDED for the core** by `redesign-quant-tower-system` P1-P8 (own activities, one open activity per tower, participants, outbox). They are kept as the design of the optional observation adapter. Task 2.4 (S1) and 2.6 (safe part of H1) are done and remain valid.
 
 Staging (see the plan): **S1 = M1 is done** (PR #6). S2 = migration 035 + ledger + candidates + new creation condition (flag off, candidates only); S3 = manager actions; S4 = auto-accept decision after real cards. Tasks 2.1-2.3 and 2.5 belong to S2/S3.
 

@@ -95,3 +95,10 @@ PostgreSQL, parallel and sequential: duplicate within tolerance (no new row curr
 - **K4.** May a bot-observed time be shown as the current КД when nothing is confirmed (marked unconfirmed), and should it trigger reminders?
 - **K5.** Display zone `Europe/Kyiv` confirmed?
 - **K6.** How long an unresolved conflict may stay open before it is escalated.
+
+## Update 2026-12-06
+
+- Entering and correcting a КД time is available **equally in the Hub and in Discord** (button + modal), through the same service, tolerance (2 min), soft warning (2-10 min) and hard conflict (over 10 min).
+- The source `tower_guard_card` (an observation of a third-party bot) is an **optional** adapter source; the system works without it. The rule that an observation never overwrites a confirmed entry is unchanged.
+- "Їду накидати КД" (intention) is not a КД entry and not a repair; see `redesign-quant-tower-system` D17 and `tower-repair-responsibility`.
+- Open questions K2-K6 are unchanged.

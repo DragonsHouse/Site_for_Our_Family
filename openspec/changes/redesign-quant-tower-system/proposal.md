@@ -62,3 +62,16 @@ On 2026-12-05 the owner approved a new product vision for towers on the Quant RP
 - Frontend: tower pages, map selection, readiness and confirmation UI. Quant RP Helper and Ember Gate are not changed.
 - Depends on: PR #2 merged; `fix-tower-episodes-and-kd`; project dimension from `add-multi-project-core` (can be phased).
 - Owner decisions still needed: see design.md Open Questions and `docs/decisions/quant-nj-open-questions.md`.
+
+## Update 2026-12-06: one system for the Hub and our own Discord bot (owner decision)
+
+The owner approved the final product direction: **Family Hub and the Dragon House Discord Bot are two equal interfaces of one tower-management system.** PostgreSQL and the backend are the only source of truth; both interfaces call the same domain services with the same permission checks. A third-party Tower Guard is **not required**; reading it stays an optional observation adapter. Captures, defenses, results and holdings are created by our own confirmed actions. Nothing is treated as confirmed in GTA automatically.
+
+What this adds to the approved vision above (nothing in it is withdrawn):
+- Both interfaces can create capture and defense activities, answer, enter or correct a КД time and confirm results.
+- One person has exactly one participation record per activity regardless of the interface; concurrent edits from the Hub and Discord converge on that record.
+- A compact pinned "DRAGON HOUSE · ВИШКИ" board and up to three persistent holding cards, plus a separate log channel; ordinary updates edit existing messages.
+- "Їду накидати КД" (an intention) is separate from "КД накинуто" (a confirmed repair); a main and a backup repairer can be assigned per tower.
+- Discord delivery is asynchronous (projection outbox with retries and recovery); a Discord failure never blocks saving a confirmed action.
+
+Design and impact analysis: `docs/design/quant-unified-hub-discord-management.md`. New capabilities: `tower-unified-interfaces`, `tower-repair-responsibility`. Extended: `tower-activities`, `tower-discord-projection`.
